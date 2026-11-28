@@ -76,13 +76,22 @@ def op_stream(runes, positions, step):
         for v in it: yield v % N
     return _keyed(runes, positions, g, step)
 
+def op_difference(runes, positions, step):
+    """d_0 = c_0 and d_i = c_i - c_(i-1) (mode sub, the default) or c_i + c_(i-1) (mode add), mod 29, from the
+    runes as they reach this step. First in a recipe it turns a chain cipher c_i = c_(i-1) + p_i + k_i into the
+    plain additive cipher d_i = p_i + k_i, so every other op and family can test chain ciphers; alone it inverts a
+    ciphertext autokey c_i = p_i + c_(i-1)."""
+    sign = -1 if step.get("mode", "sub") == "sub" else 1
+    return [x if i == 0 else (x + sign * runes[i - 1]) % N for i, x in enumerate(runes)]
+
 def op_reverse(runes, positions, step):
     """Read the region backwards."""
     return runes[::-1]
 
-OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse}
+OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse,
+       "difference": op_difference}
 PARAMS = {"atbash": set(), "shift": {"k", "mode"}, "vigenere": {"key", "mode", "literal"},
-          "stream": {"name", "skip", "mode", "literal"}, "reverse": set()}
+          "stream": {"name", "skip", "mode", "literal"}, "reverse": set(), "difference": {"mode"}}
 
 def apply(steps, runes, positions):
     for s in steps:

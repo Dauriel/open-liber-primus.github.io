@@ -157,6 +157,15 @@ class Unknown(unittest.TestCase):
         z = [(S.score([rng.randrange(29) for _ in range(n)]) - mu) / sd for _ in range(3000)]
         self.assertLessEqual(sum(x >= 3 for x in z), 15)        # normal tail: 0.00135 x 3000 = 4 expected
 
+class Difference(unittest.TestCase):   # issue #27: known answers, and an autokey round trip on section 4
+    def test_known_answers_and_autokey_round_trip(self):
+        self.assertEqual(T.apply([{"op": "difference"}], [3, 5, 5, 1, 0], [0] * 5), [3, 2, 0, 25, 28])
+        self.assertEqual(T.apply([{"op": "difference", "mode": "add"}], [3, 5, 5, 1, 0], [0] * 5), [3, 8, 10, 6, 1])
+        a, b = C.span({"segment": 4}); p = C.runes[a:b]; c = [p[0]]
+        for x in p[1:]: c.append((x + c[-1]) % 29)          # ciphertext autokey
+        out = T.apply([{"op": "difference"}], c, list(range(a, b)))
+        self.assertEqual(R.output_hash(out), rec("records/solutions/seg04-plain.json")["output_sha256"])
+
 class Tasks(unittest.TestCase):
     def test_tasks_are_a_dag_with_known_kinds(self):
         ts = TK.order(TK.load())

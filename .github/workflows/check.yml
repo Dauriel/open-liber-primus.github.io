@@ -54,6 +54,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.event.repository.private == false
     needs: verify
     runs-on: ubuntu-latest
+    concurrency: { group: pages-deploy, cancel-in-progress: false }   # two quick merges queue instead of colliding
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages }
     steps:

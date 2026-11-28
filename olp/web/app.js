@@ -64,8 +64,9 @@
     let C;
     try { C = await load(); } catch (e) { R.replaceChildren(el("p", "err", "Could not show runes: " + e.message)); return; }
     const head = el("div", "rhead");
-    const prev = el("a", "pg", "‹"); prev.href = `#page-${Math.max(0, i - 1)}`;
-    const next = el("a", "pg", "›"); next.href = `#page-${Math.min(D.pages.length - 1, i + 1)}`;
+    const prev = el("a", "pg", "‹"); prev.href = pageHref(Math.max(0, i - 1));
+    const next = el("a", "pg", "›"); next.href = pageHref(Math.min(D.pages.length - 1, i + 1));
+    for (const t of document.querySelectorAll(".ptabs a")) t.classList.toggle("on", t.getAttribute("href") === `#page-${i}`);
     const solved = OFFSET.has(a);
     head.append(prev, el("b", null, `Page ${i}`), el("span", "muted", `section ${seg} · runes ${a.toLocaleString()}–${(b - 1).toLocaleString()} · ${b - a} runes`),
       el("span", "badge " + (solved ? "t-solved" : "t-open"), solved ? "✓ solved" : "open"), next);
@@ -101,12 +102,20 @@
       const meta = el("div", "muted small", `${r.author || ""} · ${r.date || ""} · proof ${r.proof} · verify: bin/olp check ${r.file}`);
       it.append(meta); if (r.notes) it.append(el("div", "note", r.notes)); list.append(it);
     }
-    R.replaceChildren(head, text, key, list);
+    R.replaceChildren(head, text, key, ...(D.section == null ? [list] : []));   // a section page lists its records below
   }
 
+  // On a section page (D.section set) the reader shows that section's pages; a page of another section is a link there.
+  function pageHref(n) { return D.section == null || D.page_seg[n] === D.section ? `#page-${n}` : `../${D.page_seg[n]}/#page-${n}`; }
   function route() {
+    if (!$("#reader")) {                       // the front page has no reader: just run the browser check
+      if ($("#browsercheck")) load().catch(e => { $("#browsercheck").textContent = "Could not check here: " + e.message; });
+      return;
+    }
     const m = location.hash.match(/^#page-(\d+)$/);
-    if (m) { showPage(+m[1]); const r = $("#reader"); if (r && r.getBoundingClientRect().top < 0) r.scrollIntoView({ behavior: "smooth" }); }
+    let i = m ? +m[1] : null;
+    if (D.section != null && (i == null || D.page_seg[i] !== D.section)) i = D.page_seg.indexOf(D.section);
+    if (i != null) { showPage(i); const r = $("#reader"); if (m && r && r.getBoundingClientRect().top < 0) r.scrollIntoView({ behavior: "smooth" }); }
   }
   window.addEventListener("hashchange", route); route();
 

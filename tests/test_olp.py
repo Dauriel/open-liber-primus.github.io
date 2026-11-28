@@ -196,7 +196,10 @@ class Library(unittest.TestCase):
         import tempfile
         from olp import site
         with tempfile.TemporaryDirectory() as d:
-            site.build(d); page = open(os.path.join(d, "index.html"), encoding="utf-8").read()
+            site.build(d)
+            files = [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.endswith((".html", ".txt", ".js", ".css"))]
+            self.assertGreaterEqual(len(files), 18 + 2)          # the front page, a page per section, the agent files
+            page = "\n".join(open(f, encoding="utf-8").read() for f in files)
         runes = "".join(r for r, _, _ in __import__("olp.runes", fromlist=["TABLE"]).TABLE)
         self.assertEqual(set(re.findall(f"[{runes}]{{3,}}", page)) - {"ᛚᛁᛒᛖᚱ", "ᛈᚱᛁᛗᚢᛋ"}, set())   # only the title watermark
         c = corpus.load()

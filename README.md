@@ -14,8 +14,9 @@ so a key as long as the text proves nothing, and checked again by a second test:
 transcription's fixed word slots. A dead end counts as excluding a method only if the search had the power to see
 English of that length. See `docs/VERIFICATION.md`.
 
-**The site** (`bin/olp site`; GitHub Pages once the repository is public): a page reader that fetches the pinned
-transcription in the browser and checks its sha256, a map of what has been tried on each section, brute-force
+**The site** (`bin/olp site`; GitHub Pages once the repository is public): a page per section (`s/<k>/`: a reader
+that fetches the pinned transcription in the browser and checks its sha256, everything tried there, its tasks, an
+agent prompt and commands; `s/<k>/agent.txt`, `t/<task>/agent.txt` and `join.txt` for agents), a map of what has been tried on each section, brute-force
 progress shard by shard, tasks with copyable agent prompts, every record, the library (every op, key stream,
 statistic and test, listed from the code, with a Gematria Primus calculator), community resources, and the ways to
 contribute, including the bar a new tool must meet (issue template "Tool proposal").

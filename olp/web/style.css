@@ -138,3 +138,14 @@ footer{padding:1.8rem 1.4rem 3.5rem}footer p{font-size:14.5px}
 @media (max-width:700px){table.lib{display:block;overflow-x:auto}}
 .join{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem;margin-top:1.6rem;border:1px solid var(--accent2);border-radius:4px;padding:.8rem 1rem;max-width:900px;background:#0d0d0c}
 .join .when{flex-basis:100%}.join code{flex:1;min-width:0;font-size:14.5px;background:transparent;border:0;padding:0;color:#fff}
+.hero.sub{padding:2.6rem 0 1.8rem}.hero.sub h1{font-size:clamp(2rem,4.5vw,2.8rem);display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+.hero.sub h1 .badge{font-size:14px;letter-spacing:0}.eyebrow a{color:inherit}
+.reader.wide{position:static;max-height:none;min-height:200px}
+.ptabs{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 .9rem}.ptabs a.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+table.seclist td,table.seclist th{padding:.32rem .5rem}.num{text-align:right;font-family:var(--mono)}th.num{font-family:var(--sans)}
+svg a .lnk{fill:var(--accent);text-decoration:underline}
+.cmds{display:flex;flex-direction:column;gap:.5rem;margin:.8rem 0 1rem}
+.cmdrow{display:grid;grid-template-columns:minmax(0,18rem) minmax(0,1fr) auto;gap:.8rem;align-items:center;border:1px solid var(--line);border-radius:4px;padding:.55rem .8rem;background:var(--raised)}
+.cmdrow span{font-size:14.5px;color:var(--muted)}.cmdrow code{background:transparent;border:0;color:#fff;font-size:13.5px}
+@media (max-width:700px){.cmdrow{grid-template-columns:1fr}}
+.t-ready{background:transparent;color:var(--accent);border-color:var(--accent2)}.nowrap{white-space:nowrap}

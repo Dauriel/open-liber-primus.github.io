@@ -62,3 +62,15 @@ from the record, so the claimed p-value cannot steer its own check.
 A "lead" means "far from random under the English model", not "English": on an already-solved section a wrong shift of
 the right method can be a weak lead (10^-8.6, against 10^-471 for the right key). The transcription itself may contain errors (e.g. "widsom" in segment 1);
 a corrected transcription is a deliberate re-pin, recorded in `corpus/SOURCE.json`.
+
+## A test that does not assume English
+
+`olp/structure.py`: the G statistic of the output's rune frequencies against uniform, with a provable tail bound
+(method of types: P(G >= g) <= C(n+28, 28) e^(-g/2)), paying the search's bits plus one bit. Every language has
+uneven letter frequencies, and so does a text still under one substitution, so a hit is a STRUCTURE LEAD whatever
+the language. New searches record the most structured member (`best_structure`, ties to the lowest index) and
+`structure_outcome`; the checker replays both. A structure lead has its own tier, never closes a task, is never
+merged automatically and is never a solution. Limits: a remaining polyalphabetic layer flattens frequencies; short
+regions cannot reach significance (the bound is conservative); searches recorded before this test claim nothing
+about it.
+

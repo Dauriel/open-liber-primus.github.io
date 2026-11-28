@@ -834,6 +834,8 @@ def library():
              "<tr><td><code>score</code></td><td>Is the output more English-like than random runes, after paying for every bit of the recipe? (trigram model, threshold 10<sup>-6</sup>)</td></tr>"
              "<tr><td><code>words</code></td><td>Do dictionary words land in the transcription's fixed word slots more often than chance? Required for a solution.</td></tr>"
              f"<tr><td><code>power</code></td><td>Would real English of this length have stood out? A dead end excludes only if at least {int(P.EXCLUDES * 100)}% would.</td></tr>"
+             "<tr><td><code>structure</code></td><td>Any language: are the output's rune frequencies far from random? A provable bound, "
+             "paid like the others plus one bit. A hit is a <i>structure lead</i> (◆): a person looks; it is never a solution.</td></tr>"
              "<tr><td><code>family</code></td><td>Numbers every member of a search, so anyone can replay all of it, or one shard.</td></tr>"
              "</table><p class='muted small'>Details and their limits: <code>docs/VERIFICATION.md</code>.</p></div></div></section>")
     return "".join(H)
@@ -1000,7 +1002,9 @@ def build(d):
           "<div><h3>Calibrated against chance</h3><p>The same searches run on seeded random text must never report a lead, and the "
           "statistical model must match random text where that can be sampled; both are tests the checker runs before every "
           "release. The assumption is stated, not hidden: a plaintext that is not English, or is encrypted twice, would not be "
-          "seen by these tests. Found something that breaks an assumption? "
+          "seen by the English tests. New searches also run a language-independent <b>structure</b> test: letter "
+          "frequencies far from random, in any language or under one remaining substitution, mark a ◆ structure lead for a person "
+          "to read (it cannot see through a second polyalphabetic layer, and needs long sections). Found something that breaks an assumption? "
           f"<a href='https://github.com/{REPO}/issues/new?template=assumption-challenge.md'>Open an assumption challenge</a>: "
           "it is a contribution, not a failure.</p></div></div>"
           "<div class=browsercheck id=browsercheck><b>Checked in your browser</b> <span class=muted>(opens with the reader)</span></div>"

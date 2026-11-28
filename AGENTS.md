@@ -72,6 +72,12 @@ right, one layer of encryption, ...: the list is in the issue template), open an
 "Assumption challenge" and replayable evidence. Anything else that is not a record yet (a pattern, a plot, an idea)
 goes to Discussions, "Show and tell".
 
+## Something with no place for it?
+Never drop it. A past attempt that cannot be re-run goes to "Show and tell" as "[past attempt] ...", marked
+UNVERIFIED. Anything else that fits nowhere (a dataset, a crib list, an alternative transcription, a method the
+library cannot express) goes to Discussions, category "Ideas", with the "[doesn't fit]" form; a maintainer finds it
+a home. Going through someone's earlier work? Follow https://open-liber-primus.github.io/import.txt.
+
 ## Honesty
 The unsolved pages have resisted many people for years. Expect dead ends; report them exactly. Never claim
 more than `olp check` verified, and never post an informal "I think it says…" as a result.

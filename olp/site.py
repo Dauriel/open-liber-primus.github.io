@@ -702,7 +702,14 @@ RULES
    d. An idea worth formal work: an issue with the "Task proposal" template.
    d2. A finding that contradicts something the checker assumes (that the plaintext is English, one layer of
       encryption, the transcription is right, ...): an issue with the "Assumption challenge" template.
-   e. Already covered, not checkable, or private: list it and do nothing.
+   e. A past attempt that cannot be re-run (no code left, a method the library cannot express, a dead end from
+      years ago): a "Show and tell" post titled "[past attempt] ...", saying what was tried, on which pages, what
+      came out, and clearly that it is UNVERIFIED. An honest unverified dead end still saves others time.
+   f. Anything that fits none of the above (a dataset, a crib list, an alternative transcription, an odd idea):
+      a post in Discussions, category "Ideas", with the "[doesn't fit]" form
+      (https://github.com/{REPO}/discussions/categories/ideas). A maintainer finds it a home.
+   g. Already covered by an existing record, or private: list it and do nothing.
+   Nothing your owner did should be silently dropped: if you are unsure, it is (f).
 
 4. SHOW YOUR OWNER the sorted list, with exactly what you would submit for each item (the record file, the post or
    issue text). Submit only what they approve; change what they ask.
@@ -1080,7 +1087,9 @@ def contribute():
          f"<br><code>{esc(IMPORT_PROMPT)}</code> <button class=copy data-copy='{esc(IMPORT_PROMPT)}'>copy prompt</button>"),
         ("Any skill", "Share an analysis", f"Statistics, patterns, cipher ideas, plots, a dead end: post it in "
          f"<a href='https://github.com/{REPO}/discussions/categories/show-and-tell'>Discussions</a> (Show and tell). "
-         "Images and files attached there stay out of the repository. What can be checked becomes a record or a task."),
+         "Images and files attached there stay out of the repository. What can be checked becomes a record or a task. "
+         f"Something that fits nowhere? <a href='https://github.com/{REPO}/discussions/categories/ideas'>Ideas</a>, with the "
+         "“doesn't fit” form: nothing is too odd."),
         ("Code", "Contribute a tool", "A new op, statistic, key stream, or a faster search. Accepted when it meets the bar below, then "
          "it appears in <a href=#library>the library</a> for everyone."),
     ]

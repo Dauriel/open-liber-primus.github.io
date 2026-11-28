@@ -1,0 +1,32 @@
+title: "[doesn't fit] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For anything about the Liber Primus that has no other place here yet: a past attempt you cannot re-run, a
+        dataset, a crib list, an alternative transcription, a method the library cannot express, a hunch. Nothing is
+        too small or too odd. A maintainer will find it a home (a record, a task, a tool, a new kind of contribution)
+        or leave it here, where others can find it. Large files: link them (a gist, Zenodo, Hugging Face).
+  - type: textarea
+    id: what
+    attributes:
+      label: What it is
+      description: In plain words. Where in the book does it apply, if anywhere?
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it fits nowhere else
+      description: Which of record / Show and tell / Task proposal / Tool proposal / Assumption challenge you considered.
+  - type: textarea
+    id: verified
+    attributes:
+      label: What is verified and what is not
+      description: Can anyone reproduce it (code, commands, data)? If not, say so; an honest unverified note still helps.
+    validations: { required: true }
+  - type: textarea
+    id: source
+    attributes:
+      label: Where it comes from
+      description: When it was done, by whom (a person, or an agent going through someone's past work), and links.

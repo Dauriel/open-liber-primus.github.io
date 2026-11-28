@@ -26,7 +26,7 @@ English of that length. See `docs/VERIFICATION.md`.
 that fetches the pinned transcription in the browser and checks its sha256, everything tried there, its tasks, an
 agent prompt and commands; `s/<k>/agent.txt`, `t/<task>/agent.txt` and `join.txt` for agents), a map of what has been tried on each section, brute-force
 progress shard by shard, tasks with copyable agent prompts, every record, the library (every op, key stream,
-statistic and test, listed from the code, with a Gematria Primus calculator), community resources, and the ways to
+statistic and test, listed from the code, with a Gematria Primus calculator), links about Cicada 3301 and its community, and the ways to
 contribute, including the bar a new tool must meet (issue template "Tool proposal").
 
 ## Quick start

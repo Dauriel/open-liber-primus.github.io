@@ -1146,7 +1146,7 @@ def build(d):
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
          "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
-         "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#resources>Resources</a>"
+         "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#about>About Cicada</a>"
          "<a href='stats/'>Statistics</a><a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
          # --- book
          "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click a page or a section to open that section's own page: its runes, "
@@ -1263,8 +1263,8 @@ def build(d):
              "<a href='records/index.json'>records/index.json</a>, <code>records/s/&lt;section&gt;.json</code>, "
              "or <code>bin/olp records</code> in a clone.</p>" + records_table([x for x in idx if not x["shard"]][:15], "") + "</section>")
     H.append(library())
-    # --- resources
-    H.append("<section id=resources><h2>Resources</h2><p class=muted>This project only keeps the verifiable record; the "
+    # --- about Cicada: community, videos, background
+    H.append("<section id=about><h2>About Cicada 3301: the community, the story, the talks</h2><p class=muted>This project only keeps the verifiable record; the "
              "community, the history and the ideas live here.</p><div class=res>")
     for group, items in RESOURCES:
         H.append(f"<div><h3>{esc(group)}</h3>")

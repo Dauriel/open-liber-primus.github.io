@@ -381,9 +381,11 @@ def last_submissions(limit=None):
 
 
 def submissions_section():
-    subs = last_submissions(12)
-    H = ["<section id=latest><h2>Last submissions</h2><p class=muted>Every pull request merged into the record, on a timeline: "
-         "Recent shows the last 10, All the whole history; drag to move along it, click a dot to open its pull request. "
+    subs = sorted(last_submissions(), key=lambda x: -x["pr"])[:12]
+    H = ["<section id=latest><h2>Last submissions</h2><p class=muted>Every pull request merged into the record. "
+         "Each point is a pull request (by number); its height is the number of records it added. Recent shows the last 10, "
+         "All every one; drag to move along, click a point for details and the link to GitHub. A pull request that solves a "
+         "section is drawn as a green star: a breakthrough. "
          "The latest are listed below. "
          f"<a href='https://github.com/{REPO}/pulls?q=is%3Apr+is%3Amerged'>All merged pull requests on GitHub →</a></p>"
          "<div class=tlbar><button class='copy tlbtn on' id=tl-recent>Recent</button><button class='copy tlbtn' id=tl-all>All</button>"
@@ -443,7 +445,8 @@ def bar_chart(bars, ref=None, dots=None, xlabel="", ylabel="count", w=620, h=210
 STANDARD = [   # the descriptive statistics every section should have: (statistic, params, null args or "")
     ("ioc", {}, ""), ("doublets", {}, "--null 999 low"), ("unigram_distance", {"to": "uniform"}, "--null 999 high --null-model uniform"),
     ("unigram_distance", {"to": "english"}, "--null 999 low --null-model uniform"), ("frequencies", {}, ""), ("word_lengths", {}, ""),
-    ("lag_coincidences", {"lags": list(range(1, 31))}, "")]
+    ("lag_coincidences", {"lags": list(range(1, 31))}, ""), ("periodic_ioc", {"periods": list(range(1, 61))}, ""),
+    ("repeated_ngrams", {"n": 3}, "--null 999 high --null-model uniform"), ("repeat_spacings", {"n": 3, "max": 30}, "")]
 
 
 def stat_label(name, params):
@@ -494,7 +497,7 @@ def section_stats(st, s):
 def stats_page(st):
     """One statistic across all sections, against chance and English: the descriptive-statistics overview (/stats/)."""
     segs = st["segs"]; solved = {sg["k"] for sg in segs if sg["solved"]}
-    keys = [(nm, ps) for nm, ps, _ in STANDARD if nm in ("ioc", "doublets", "unigram_distance")]
+    keys = [(nm, ps) for nm, ps, _ in STANDARD if nm in ("ioc", "doublets", "unigram_distance", "repeated_ngrams")]
     for r in st["ok"]:
         if r["kind"] == "measurement" and set(r["region"]) == {"segment"} and isinstance(r["value"], (int, float)):
             if (r["statistic"], r["params"]) not in keys: keys.append((r["statistic"], r["params"]))
@@ -597,6 +600,13 @@ def measurement_chart(r, s, st):
         return bar_chart([(TABLE[i][0], v[i]) for i in range(N)], [n / N] * N, [n * q for q in eng], "rune", "count")
     if name == "lag_coincidences":
         ks = sorted(v, key=int); return bar_chart([(k, v[k]) for k in ks], [(n - int(k)) / N for k in ks], None, "lag k", "coincidences r[i] = r[i+k]", label_every=5 if len(ks) > 15 else 1)
+    if name == "periodic_ioc":
+        ks = sorted(v, key=int); eng = stat_reference("ioc", {}, max(n // max(len(ks), 1), 50))["english"]
+        return bar_chart([(k, v[k]) for k in ks], [1.0] * len(ks), None, "period k (columns)", "mean ioc of the k columns",
+                         label_every=10 if len(ks) > 30 else 5 if len(ks) > 15 else 1) + \
+               f"<p class='muted small'>A periodic key of length k would lift period k and its multiples toward English (about {eng:.2f}).</p>"
+    if name == "repeat_spacings":
+        ks = sorted(v, key=int); return bar_chart([(k, v[k]) for k in ks], None, None, "factor of the distance", "repeat pairs", label_every=2)
     if name == "word_lengths":                    # English: word lengths in the solved sections, scaled to this count
         ref = {}
         for sg in st["segs"]:
@@ -951,6 +961,8 @@ def section_page(st, s):
             ("Try a Vigenère key typed as runes or Latin (the Library's calculator gives the indices)",
              f"bin/olp show '{region}' '[{{\"op\":\"vigenere\",\"key\":[23,10,1,10,9,10,16,26]}}]'"),
             ("Measure: index of coincidence", f"bin/olp measure ioc '{region}'"),
+            ("Depth test against another section (same stretch of key?)",
+             f"bin/olp measure depth_ioc '{region}' '{{\"other\": {{\"segment\": {next((x['k'] for x in st['segs'] if x['k'] != k and not x['solved']), 0)}}}, \"max_offset\": 0}}' --null 999 high --null-model uniform"),
             ("Search a family of keys and write a record", f"bin/olp search @family.json '{region}' --out records/searches/seg{k:02d}-<name>.json"),
             ("What is done and open here, and a job nobody has taken", "bin/olp status && bin/olp next")]
     H.append("</div></section><section id=commands><h2>Commands</h2><p class=muted>In a clone of the repository (setup in "
@@ -1265,7 +1277,10 @@ def build(d):
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(number_sections("\n".join(H)))
     open(os.path.join(d, "join.txt"), "w", encoding="utf-8").write(join_txt())
     open(os.path.join(d, "import.txt"), "w", encoding="utf-8").write(import_txt())
-    json.dump({"repo": REPO, "submissions": last_submissions()}, open(os.path.join(d, "submissions.json"), "w", encoding="utf-8"),
+    solved_by = {x["id"]: x["sections"] for x in idx if x["result"] == "solved"}    # verified solutions only
+    subs = last_submissions()
+    for x in subs: x["solved"] = sorted({k for r in x["records"] if r in solved_by for k in solved_by[r]})   # a breakthrough
+    json.dump({"repo": REPO, "submissions": subs}, open(os.path.join(d, "submissions.json"), "w", encoding="utf-8"),
               separators=(",", ":"), ensure_ascii=False)
     rd = os.path.join(d, "records"); os.makedirs(os.path.join(rd, "s"), exist_ok=True)
     def dump(obj, path): json.dump(obj, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)

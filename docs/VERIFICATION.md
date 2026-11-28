@@ -74,3 +74,14 @@ merged automatically and is never a solution. Limits: a remaining polyalphabetic
 regions cannot reach significance (the bound is conservative); searches recorded before this test claim nothing
 about it.
 
+## Descriptive statistics
+
+Measurements describe the ciphertext as it stands; /stats/ compares each across sections with what random runes
+(central 95% of seeded samples of the same length) and English (windows of the solved plaintext) give. Statistics for
+the questions a cryptanalyst asks first: `ioc`, `doublets`, `unigram_distance` (to uniform or English, in bits),
+`periodic_ioc` (a periodic key lifts its period), `repeated_ngrams` and `repeat_spacings` (Kasiski), `lag_coincidences`,
+`word_lengths`, `frequencies`, and `depth_ioc` between two sections (if both used the same stretch of key, the key
+cancels in the difference). A claim that a value is unusual needs a null: shuffles of the region (default) or, for
+statistics that shuffling leaves unchanged (frequencies), random runes: `--null K high --null-model uniform`.
+`bin/olp show --blind` prints a candidate's score and hides its text unless it is significant.
+

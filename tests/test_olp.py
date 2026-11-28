@@ -236,6 +236,32 @@ class Descriptive(unittest.TestCase):
         bad = copy.deepcopy(rec); bad["null"]["model"] = "astrology"
         self.assertEqual(R.check(bad)["status"], "rejected")
 
+class Measuring(unittest.TestCase):
+    """Known answers for the measuring statistics: a planted Vigenère and a planted key reuse are found."""
+    def test_periodic_repeats_and_depth(self):
+        from olp import stats as STS
+        t = P.control_text(); rng = random.Random(1); k5 = [rng.randrange(29) for _ in range(5)]
+        v5 = [(x + k5[i % 5]) % 29 for i, x in enumerate(t[:1500])]; flat = [rng.randrange(29) for _ in range(1500)]
+        per = STS.periodic_ioc(v5, None, None, {"periods": [4, 5, 6, 10]})
+        self.assertGreater(per["5"], 1.5); self.assertGreater(per["10"], 1.5); self.assertLess(per["4"], 1.3)
+        self.assertGreater(STS.repeated_ngrams(v5, None, None, {"n": 3}), 3 * STS.repeated_ngrams(flat, None, None, {"n": 3}))
+        self.assertGreater(STS.repeat_spacings(v5, None, None, {"n": 3, "max": 10})["5"], 3 * STS.repeat_spacings(v5, None, None, {"n": 3, "max": 10})["7"])
+        key = [rng.randrange(29) for _ in range(1400)]
+        c1 = [(x + k) % 29 for x, k in zip(t[:1400], key)]; c2 = [(x + k) % 29 for x, k in zip(t[1400:2800], key)]
+        same = STS.ioc([(x - y) % 29 for x, y in zip(c1, c2)], None, None, {})
+        other = STS.ioc([(x - y) % 29 for x, y in zip(c1, flat)], None, None, {})
+        self.assertGreater(same, 1.04); self.assertLess(abs(other - 1), 0.04)   # key reuse leaves a trace; none otherwise
+
+    def test_blind_show_hides_text_unless_significant(self):
+        import io, contextlib
+        from olp.__main__ import main
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): main(["show", '{"segment": 9}', "--blind"])
+        self.assertIn("text stays hidden", buf.getvalue())
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): main(["show", '{"segment": 0}', '[{"op": "atbash"}]', "--blind"])
+        self.assertNotIn("hidden", buf.getvalue())                             # a real solution is shown
+
 class Views(unittest.TestCase):
     def test_method_labels_ignore_parameters(self):
         from olp.site import method

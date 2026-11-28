@@ -1,7 +1,9 @@
 """olp: the command line. python3 -I -m olp <command> ...   (stdlib only; run from the repo root)
 
   fetch                         download and sha256-check the pinned corpus
-  show REGION [RECIPE]          decrypt a region with a recipe (JSON or @file) and print text + evidence
+  show REGION [RECIPE] [--blind] decrypt a region with a recipe (JSON or @file) and print evidence + text
+                                (--blind: the score only; the text is printed only if the result is significant,
+                                so you cannot talk yourself into a candidate before it is scored)
   measure STAT REGION [PARAMS] [--null K high|low] [--null-model uniform] [--out FILE]
                                 compute a statistic, and optionally a null: shuffles of the region (default) or
                                 random runes of the same length (needed for frequency statistics)
@@ -101,9 +103,12 @@ def main(argv):
     if cmd == "fetch":
         c = corpus.load(); print(f"corpus OK: {len(c.runes)} runes, {len(c.seg_start)} segments, {len(c.page_start)} pages"); return 0
     if cmd == "show":
+        blind = "--blind" in args; args = [x for x in args if x != "--blind"]
         c = corpus.load(); region = arg_json(args[0]); steps = arg_json(args[1]) if len(args) > 1 else []
         a, b = c.span(region); out = T.apply(steps, c.runes[a:b], list(range(a, b)))
-        print(to_latin(out)); print(json.dumps(S.evidence(out, B.recipe_bits(steps, b - a))))
+        ev = S.evidence(out, B.recipe_bits(steps, b - a)); print(json.dumps(ev))
+        if blind and not ev["significant"]: print("(blind: not significant, so the text stays hidden)")
+        else: print(to_latin(out))
         print("output_sha256", R.output_hash(out)); return 0
     if cmd == "measure":
         null = opt(args, "--null", 2); out = opt(args, "--out"); task = opt(args, "--task"); nmodel = opt(args, "--null-model")

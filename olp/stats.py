@@ -54,4 +54,50 @@ def unigram_distance(r, pos, c, p):
     if p.get("to", "uniform") not in ("uniform", "english"): raise ValueError("unigram_distance: to must be uniform or english")
     return round(sum(k / n * math.log2((k / n) / q) for k, q in zip(f, ref) if k), 6) if n else 0.0
 
-STATS = {f.__name__: f for f in (ioc, doublets, lag_coincidences, frequencies, word_lengths, prime_sum, unigram_distance)}
+def periodic_ioc(r, pos, c, p):
+    """For each period k in params["periods"]: the mean index of coincidence of the k columns r[j::k] (normalised as
+    `ioc`, random about 1). A periodic key of length k leaves each column monoalphabetic, so its period and multiples
+    rise toward English (about 1.7-1.8); a flat profile rules periodic keys up to that length out."""
+    out = {}
+    for k in p["periods"]:
+        k = int(k); cols = [r[j::k] for j in range(k)]
+        vals = [ioc(col, None, c, {}) for col in cols if len(col) > 1]
+        out[str(k)] = round(sum(vals) / len(vals), 6) if vals else 0.0
+    return out
+
+def repeated_ngrams(r, pos, c, p):
+    """How many n-grams (params["n"], default 3) repeat one seen earlier in the region. Random runes give few; a
+    periodic key over English plaintext gives more (the Kasiski signal). Test with --null K high --null-model uniform."""
+    n = int(p.get("n", 3)); seen = set(); rep = 0
+    for i in range(len(r) - n + 1):
+        g = tuple(r[i:i + n])
+        if g in seen: rep += 1
+        else: seen.add(g)
+    return rep
+
+def repeat_spacings(r, pos, c, p):
+    """Kasiski: for every pair of equal n-grams (params["n"], default 3), which factors 2..params["max"] (default 30)
+    divide their distance; {factor: count}. A key length shows as a factor well above its neighbours."""
+    n, mx = int(p.get("n", 3)), int(p.get("max", 30)); at = {}; out = {str(f): 0 for f in range(2, mx + 1)}
+    for i in range(len(r) - n + 1): at.setdefault(tuple(r[i:i + n]), []).append(i)
+    for idx in at.values():
+        for a in range(len(idx)):
+            for b in range(a + 1, len(idx)):
+                d = idx[b] - idx[a]
+                for f in range(2, mx + 1):
+                    if d % f == 0: out[str(f)] += 1
+    return out
+
+def depth_ioc(r, pos, c, p):
+    """Depth test between this region and another (params {"other": region, "max_offset": K, default 0}): the largest,
+    over offsets 0..K, of the index of coincidence of (this[i] - other[i + offset]) mod 29. If both were enciphered
+    with the same stretch of key, the key cancels and the differences carry plaintext structure (above 1); otherwise
+    they look random (about 1). Test with --null K high --null-model uniform."""
+    a, b = c.span(p["other"]); o = c.runes[a:b]; best = 0.0
+    for d in range(int(p.get("max_offset", 0)) + 1):
+        m = min(len(r), len(o) - d)
+        if m > 1: best = max(best, ioc([(r[i] - o[i + d]) % N for i in range(m)], None, c, {}))
+    return round(best, 6)
+
+STATS = {f.__name__: f for f in (ioc, doublets, lag_coincidences, frequencies, word_lengths, prime_sum, unigram_distance,
+                                 periodic_ioc, repeated_ngrams, repeat_spacings, depth_ioc)}

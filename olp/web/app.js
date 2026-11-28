@@ -190,57 +190,29 @@
     apply();
   })();
 
-  // Timeline of merged pull requests (front page): drag to pan, + / − to zoom, click a dot to open the pull request.
+  // Timeline of merged pull requests (front page): x = pull request number, height = records it added.
+  // Recent fits the last 10 (the latest at the right edge), All fits every one; drag to move; click a point for details.
   if ($("#timeline")) (async () => {
     const box = $("#timeline"), info = $("#tl-info");
     let data;
     try { data = await (await fetch("submissions.json")).json(); } catch (e) { info.textContent = "Timeline needs http (not a file)."; return; }
-    const subs = data.submissions.map(x => ({ ...x, t: Date.parse(x.time) })).sort((a, b) => a.t - b.t);
-    const DAY = 864e5, now = Date.now();
+    const subs = data.submissions.map(x => ({ ...x, t: Date.parse(x.time) })).sort((a, b) => a.pr - b.pr);
     if (!subs.length) { info.textContent = "No submissions yet."; return; }
-    const t0 = Math.min(subs[0].t, now - 14 * DAY) - DAY, t1 = now + DAY;
-    let pxPerDay = Math.max(8, box.clientWidth / 21);
+    const lo = subs[0].pr - 0.5, hi = subs[subs.length - 1].pr + 0.5, maxR = Math.max(1, ...subs.map(s => s.records.length));
+    const BT = maxR * 1.7;                                                 // breakthroughs (a section solved) sit above everything
+    let pxPerPr = 40;
     const inner = el("div", "tlinner"); box.append(inner);
-    function draw() {
-      const W = Math.max(box.clientWidth, (t1 - t0) / DAY * pxPerDay), x = t => (t - t0) / (t1 - t0) * W;
-      inner.style.width = W + "px"; inner.replaceChildren(el("div", "tlaxis"));
-      const step = pxPerDay >= 60 ? 1 : pxPerDay >= 20 ? 7 : 30;           // label every day, week or month
-      for (let t = Math.ceil(t0 / DAY) * DAY; t <= t1; t += DAY) {
-        const tick = el("div", "tltick" + ((t / DAY) % step === 0 ? " major" : "")); tick.style.left = x(t) + "px";
-        if ((t / DAY) % step === 0) tick.append(el("span", null, new Date(t).toISOString().slice(5, 10)));
-        inner.append(tick);
-      }
-      if (pxPerDay > 400) {                                                  // zoomed in: hour ticks, labelled every 1, 3 or 6 h
-        const H = 36e5, every = pxPerDay > 2400 ? 1 : pxPerDay > 1000 ? 3 : 6;
-        const from = Math.max(t0, (box.scrollLeft / W) * (t1 - t0) + t0 - DAY), to = Math.min(t1, from + 3 * DAY + box.clientWidth / pxPerDay * DAY);
-        for (let t = Math.ceil(from / H) * H; t <= to; t += H) {
-          if (t % DAY === 0) continue;
-          const hr = new Date(t).getUTCHours(), lab = hr % every === 0;
-          const tick = el("div", "tltick" + (lab ? " hour" : "")); tick.style.left = x(t) + "px";
-          if (lab) tick.append(el("span", null, String(hr).padStart(2, "0") + ":00"));
-          inner.append(tick);
-        }
-      }
-      const now_ = el("div", "tlnow"); now_.style.left = x(now) + "px"; now_.title = "now"; inner.append(now_);
-      const lanes = [];                                                      // stack dots that would overlap
-      for (const s of subs) {
-        const px = x(s.t); let lane = lanes.findIndex(e => px - e > 16); if (lane < 0) { lane = lanes.length; lanes.push(0); }
-        lanes[lane] = px;
-        const a = el("button", "tldot"); a.type = "button"; a.onclick = e => { if (!moved) pop(s, a); };
-        a.style.left = px + "px"; a.style.bottom = (34 + lane * 18) + "px";
-        a.title = `#${s.pr} ${s.title} · ${s.author} · ${new Date(s.t).toISOString().slice(0, 16).replace("T", " ")} UTC` + (s.records.length ? ` · ${s.records.length} record${s.records.length > 1 ? "s" : ""}` : "");
-        a.setAttribute("aria-label", a.title); inner.append(a);
-      }
-      info.textContent = `${subs.length} merged pull request${subs.length > 1 ? "s" : ""} since ${subs[0].date} · times in UTC`;
-    }
-    // Click a dot: a small box with the submission, its records, and a link to the pull request on GitHub.
-    let tip = null;
+    const PL = 46, PB = 30, PT = 14;                                       // left gutter (y axis), bottom (x axis), top
+    const svgNS = "http://www.w3.org/2000/svg";
+    const S = (tag, attrs, text) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+    let moved = false, tip = null;
     function closePop() { if (tip) { tip.remove(); tip = null; } }
-    function pop(s, dot) {
+    function pop(s, node) {
       closePop(); tip = el("div", "tlpop"); tip.setAttribute("role", "dialog");
       const head = el("div", "tlpophead"); head.append(el("b", null, `#${s.pr} ${s.title}`));
       const x = el("button", "tlclose", "×"); x.setAttribute("aria-label", "close"); x.onclick = closePop; head.append(x);
-      tip.append(head, el("div", "muted small", `by ${s.author} · ${new Date(s.t).toISOString().slice(0, 16).replace("T", " ")} UTC`));
+      if ((s.solved || []).length) tip.append(el("div", "tlbtnote", `★ Breakthrough: section ${s.solved.join(", ")} solved (verified)`));
+      tip.append(head, el("div", "muted small", `by ${s.author} · merged ${new Date(s.t).toISOString().slice(0, 16).replace("T", " ")} UTC`));
       if (s.records.length) {
         const ul = el("div", "tlrecs"); ul.append(el("span", "muted small", s.records.length > 1 ? "records added:" : "record added:"));
         for (const r of s.records.slice(0, 6)) { const l = el("a", null, r); l.href = `records/?shards=1&q=${encodeURIComponent(r)}`; ul.append(l); }
@@ -249,29 +221,64 @@
       }
       const gh = el("a", "tlgh", "View on GitHub ↗"); gh.href = `https://github.com/${data.repo}/pull/${s.pr}`; gh.target = "_blank"; gh.rel = "noopener";
       tip.append(gh); document.body.append(tip);
-      const r = dot.getBoundingClientRect(), w = tip.offsetWidth;
+      const r = node.getBoundingClientRect(), w = tip.offsetWidth;
       tip.style.left = Math.max(8, Math.min(window.scrollX + r.left + r.width / 2 - w / 2, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
       tip.style.top = (window.scrollY + r.top - tip.offsetHeight - 10) + "px";
     }
-    document.addEventListener("click", e => { if (tip && !tip.contains(e.target) && !e.target.closest(".tldot")) closePop(); });
+    document.addEventListener("click", e => { if (tip && !tip.contains(e.target) && !e.target.closest(".tlpt")) closePop(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
-    box.addEventListener("scroll", closePop);
-    function fit(ta, tb) {                                                   // show [ta, tb] across the whole box
-      const span = Math.max(tb - ta, 2 * 36e5);                              // at least 2 hours wide
-      pxPerDay = Math.min(200000, box.clientWidth * 0.9 / (span / DAY)); draw();
-      box.scrollLeft = (ta - span * 0.05 - t0) / (t1 - t0) * inner.offsetWidth;
+    function draw() {
+      const H = box.clientHeight, W = Math.max(box.clientWidth - PL, (hi - lo) * pxPerPr), ph = H - PB - PT;
+      const top = subs.some(s => (s.solved || []).length) ? BT : maxR;
+      const X = pr => (pr - lo) / (hi - lo) * W, Y = v => PT + ph - v / top * ph;
+      inner.style.width = (W + 8) + "px"; inner.replaceChildren();
+      const g = S("svg", { width: W + 8, height: H, class: "tlsvg" });
+      const ylab = S("svg", { width: PL, height: H, class: "tlylab" });                 // the y axis stays put while panning
+      ylab.append(S("text", { transform: `translate(11,${PT + ph / 2}) rotate(-90)`, "text-anchor": "middle", class: "tlaxt" }, "records"));
+      g.append(S("line", { x1: 0, x2: W, y1: PT + ph, y2: PT + ph, class: "tlaxis" }));
+      for (let v = 0; v <= maxR; v += Math.max(1, Math.ceil(maxR / 4))) {
+        g.append(S("line", { x1: 0, x2: W, y1: Y(v), y2: Y(v), class: "tlgrid" }));
+        ylab.append(S("text", { x: PL - 8, y: Y(v) + 4, "text-anchor": "end", class: "tltick" }, String(v)));
+      }
+      const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(k => k * pxPerPr >= 34) || 1000;
+      for (let pr = Math.ceil(lo / step) * step; pr <= hi; pr += step) if (pr >= 1) {
+        g.append(S("line", { x1: X(pr), x2: X(pr), y1: PT + ph, y2: PT + ph + 5, class: "tlaxis" }));
+        g.append(S("text", { x: X(pr), y: PT + ph + 18, "text-anchor": "middle", class: "tltick" }, "#" + pr));
+      }
+      for (const s of subs) {
+        const pt = S("g", { class: "tlpt", tabindex: 0, role: "button" });
+        pt.append(S("title", {}, `#${s.pr} ${s.title} · ${s.author} · ${s.records.length} record${s.records.length === 1 ? "" : "s"}`));
+        pt.append(S("rect", { x: X(s.pr) - 10, y: PT, width: 20, height: ph, fill: "transparent" }));
+        const big = (s.solved || []).length, yv = big ? BT * 0.86 : Math.max(s.records.length, 0.15);
+        pt.append(S("line", { x1: X(s.pr), x2: X(s.pr), y1: PT + ph, y2: Y(yv), class: big ? "tlstem bt" : "tlstem" }));
+        if (big) {
+          const cx = X(s.pr), cy = Y(yv), R = 11, r = 4.6;
+          const pts = [...Array(10)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; return `${(cx + q * Math.cos(a)).toFixed(1)},${(cy + q * Math.sin(a)).toFixed(1)}`; });
+          pt.append(S("polygon", { points: pts.join(" "), class: "tlstar" }));
+          const last = s.pr === subs[subs.length - 1].pr;
+          pt.append(S("text", { x: last ? cx - 15 : cx + 15, y: cy + 4, "text-anchor": last ? "end" : "start", class: "tlbt" }, `section ${s.solved.join(", ")} solved`));
+        } else pt.append(S("circle", { cx: X(s.pr), cy: Y(yv), r: 6, class: "tlhead" }));
+        pt.addEventListener("click", () => { if (!moved) pop(s, pt.querySelector("circle, polygon")); });
+        pt.addEventListener("keydown", e => { if (e.key === "Enter") pop(s, pt.querySelector("circle, polygon")); });
+        g.append(pt);
+      }
+      inner.append(g); box.querySelector(".tlylab")?.remove(); box.prepend(ylab);
+      info.textContent = `${subs.length} merged pull request${subs.length > 1 ? "s" : ""}, #${subs[0].pr} to #${subs[subs.length - 1].pr} · height: records added`;
     }
-    const recent = () => { fit(subs[Math.max(0, subs.length - 10)].t, Math.max(now, subs[subs.length - 1].t)); pick("#tl-recent"); };
-    const whole = () => { fit(t0, t1); pick("#tl-all"); };
+    function fit(a, b) {                                                       // show pull requests a..b across the box
+      pxPerPr = Math.max(4, (box.clientWidth - PL) / Math.max(b - a + 1, 3)); draw();
+      box.scrollLeft = (a - 0.5 - lo) / (hi - lo) * (inner.offsetWidth - 8);   // the sticky y axis covers the gutter
+    }
     function pick(id) { for (const b of document.querySelectorAll(".tlbtn")) b.classList.toggle("on", "#" + b.id === id); }
+    const recent = () => { closePop(); fit(subs[Math.max(0, subs.length - 10)].pr, subs[subs.length - 1].pr); box.scrollLeft = inner.offsetWidth; pick("#tl-recent"); };
+    const whole = () => { closePop(); fit(subs[0].pr, subs[subs.length - 1].pr); pick("#tl-all"); };
     $("#tl-recent").onclick = recent; $("#tl-all").onclick = whole;
-    let drag = null, moved = false;                                          // drag to pan; a drag is not a click
+    let drag = null;                                                         // drag to pan; a drag is not a click
     box.addEventListener("pointerdown", e => { drag = { x: e.clientX, s: box.scrollLeft }; moved = false; });
     window.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) moved = true; box.scrollLeft = drag.s - dx; });
-    window.addEventListener("pointerup", () => { drag = null; });
-    box.addEventListener("click", e => { if (moved) { e.preventDefault(); moved = false; } }, true);
-    let rt; box.addEventListener("scroll", () => { if (pxPerDay > 400) { clearTimeout(rt); rt = setTimeout(() => { const sl = box.scrollLeft; draw(); box.scrollLeft = sl; }, 120); } });
-    recent();                                                                // start on the last 10
+    window.addEventListener("pointerup", () => { drag = null; setTimeout(() => { moved = false; }, 0); });
+    box.addEventListener("scroll", closePop);
+    recent();
   })();
 
   // Gematria Primus calculator: the same reading rule as olp/runes.py from_latin (longest reading first, qu -> cw, q -> c)

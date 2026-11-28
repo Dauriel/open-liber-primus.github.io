@@ -356,6 +356,37 @@ def tried_grouped(st):
     return "".join(out)
 
 
+def merged_per_day(days=30):
+    """Pull requests merged into main per day, from git history (squash merges end in "(#N)", merge commits start
+    "Merge pull request #N"). No API call: the site is built from a full clone. {} if git is unavailable."""
+    import datetime, subprocess
+    try:
+        log = subprocess.run(["git", "-C", R.ROOT, "log", "--first-parent", "--format=%cs\t%s", "HEAD"],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError): return {}
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    out = {(today - datetime.timedelta(days=i)).isoformat(): 0 for i in range(days)}
+    for line in log.splitlines():
+        d, _, subj = line.partition("\t")
+        if d in out and (re.search(r"\(#\d+\)$", subj) or subj.startswith("Merge pull request #")): out[d] += 1
+    return dict(sorted(out.items()))
+
+
+def activity_chart(per_day, w=360, h=64):
+    """A single series of thin bars: merged pull requests per day. Hover a bar for its day."""
+    if not per_day: return ""
+    days = list(per_day); n = len(days); mx = max(per_day.values()) or 1; gap = 2; bw = (w - gap * (n - 1)) / n
+    out = [f'<svg class=activity viewBox="0 0 {w} {h + 16}" width="{w}" height="{h + 16}" role="img" '
+           f'aria-label="Pull requests merged per day, last {n} days">']
+    for i, d in enumerate(days):
+        v = per_day[d]; x = i * (bw + gap); bh = max(2, (h - 4) * v / mx) if v else 1.5
+        out.append(f'<g><title>{d}: {v} pull request{"s" if v != 1 else ""} merged</title>'
+                   f'<rect x="{x:.1f}" y="0" width="{bw:.1f}" height="{h}" fill="transparent"/>'
+                   f'<rect x="{x:.1f}" y="{h - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="{min(2, bw / 2):.1f}" fill="{SEQ[3] if v else "var(--grid)"}"/></g>')
+    out.append(f'<text x="0" y="{h + 13}" class="ml">{days[0][5:]}</text><text x="{w}" y="{h + 13}" text-anchor="end" class="ml">today</text></svg>')
+    return "".join(out)
+
+
 def shard_grid(cp, cell=12, gap=3, cols=25):
     n = len(cp["shards"]); rows = math.ceil(n / cols); W = min(n, cols) * (cell + gap); H = rows * (cell + gap)
     fill = {"done": DONE, "part": PART, "open": "var(--empty)", "lead": STATUS["warning"]}
@@ -759,6 +790,14 @@ def number_sections(page):
     return re.sub(r"<section id=\w+>", tag, page)
 
 
+def activity_panel():
+    per = merged_per_day(30)
+    if not per: return ""
+    tot = sum(per.values())
+    return (f"<div class=activitybox><span class=when>Activity</span><b>{tot}</b> pull request{'s' if tot != 1 else ''} merged "
+            f"in the last 30 days{activity_chart(per)}</div>")
+
+
 def futhorc():
     """The 29 runes with their primes: the alphabet itself (not text from the book)."""
     return ("<div class=futhorc aria-label='The Gematria Primus: 29 runes and their primes'>"
@@ -879,7 +918,7 @@ def build(d):
          f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
          f"<div class=tile><b>{cells.get('excluded', 0)}</b><span>method × section pairs ruled out (exact form)</span></div>"
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
-         "</div>" + futhorc() + "</div></header>",
+         "</div>" + activity_panel() + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
          "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#resources>Resources</a>"
          "<a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",

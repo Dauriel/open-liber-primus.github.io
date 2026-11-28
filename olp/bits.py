@@ -21,6 +21,7 @@ def recipe_bits(steps, region_len):
         if op == "shift": b += L29 + 1                                     # k and mode
         elif op == "vigenere": b += _int(len(s["key"])) + len(s["key"]) * L29 + 1
         elif op == "stream": b += math.log2(len(STREAMS)) + _int(s.get("skip", 0)) + 1
+        elif op not in ("atbash", "reverse"): raise ValueError(f"no bit cost for op {op!r}: add its charge here and in COST")
         lit = s.get("literal") or {}
         if lit.get("positions") is not None: b += _int(len(lit["positions"])) + len(lit["positions"]) * math.log2(max(region_len, 2))
         if lit.get("runes"): b += _int(len(lit["runes"])) + len(lit["runes"]) * L29

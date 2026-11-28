@@ -14,7 +14,7 @@ labels: tool-proposal
 **Checklist for the pull request that follows**
 - [ ] Python standard library only, deterministic
 - [ ] a known-answer test in `tests/`
-- [ ] all nine known solutions and both calibration tests still pass (`python3 -I -m unittest`)
+- [ ] all nine known solutions and both calibration tests still pass (`python3 -I tests/test_olp.py`)
 - [ ] a new op has an entry in `COST` and is charged in `recipe_bits` (`olp/bits.py`)
 - [ ] a faster search gives the same best member, score and proof id on every existing record (`bin/olp check`)
 

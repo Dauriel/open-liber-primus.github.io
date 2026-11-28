@@ -1,5 +1,5 @@
 /* One dark theme: a black page, plain light text, runes only as ornament. Body text is a system sans at 17px;
-   monospace is kept for numbers, hashes and commands. Chart fills come from site.py (validated on this surface). */
+   monospace is kept for numbers, hashes and commands. Chart fills come from site.py (contrast checked by hand against this surface). */
 :root{color-scheme:dark;--page:#0b0b0a;--surface:#0b0b0a;--raised:#141412;--raised2:#1b1b18;--text:#ece9e2;--muted:#a9a49a;
   --line:#2b2a26;--empty:#34332e;--open:#4d4c47;--grid:#3d3c37;--accent:#e2cf9f;--accent2:#b9a676;--blue:#9dc8f7;
   --good:#0aac23;--warn:#fbb315;--ink:#111111;
@@ -81,7 +81,7 @@ svg text{fill:var(--text);font-family:var(--sans)}.pn{font-size:13px;fill:var(--
 @media (max-width:900px){.camp{grid-template-columns:1fr}}
 .bar{height:10px;border-radius:2px;background:var(--empty);overflow:hidden}.bar span{display:block;height:100%;background:var(--blue);min-width:2px}
 .bar[small]{height:6px;margin:.4rem 0}
-.shards{display:block}
+.shards{display:block;max-width:100%;height:auto}
 button.copy{font:500 14px var(--sans);border:1px solid var(--accent2);background:transparent;color:var(--accent);border-radius:3px;padding:.2rem .7rem;cursor:pointer}
 button.copy:hover{background:var(--accent);color:var(--ink)}
 
@@ -135,3 +135,4 @@ table.lib td{font-size:15px}table.lib td:first-child{white-space:nowrap}
 .bar-tool{border:1px solid var(--line);border-radius:4px;padding:.4rem 1.2rem .8rem;margin:1.2rem 0 .6rem}
 .bar-tool ol{margin:.3rem 0;padding-left:1.3rem}.bar-tool li{margin:.35rem 0;font-size:15.5px}
 footer{padding:1.8rem 1.4rem 3.5rem}footer p{font-size:14.5px}
+@media (max-width:700px){table.lib{display:block;overflow-x:auto}}

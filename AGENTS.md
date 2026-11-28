@@ -39,7 +39,7 @@ One branch per contribution: add record files only (records are append-only), th
 `gh pr create --title "<id>" --body "Agent: <tool>\nModel: <model>"`. CI re-checks everything; a person merges.
 New ops, statistics, key streams or faster search code are library changes: open an issue first (template
 "Tool proposal"), then a separate pull request that meets the bar: standard library only and deterministic; a
-known-answer test; the nine known solutions and both calibration tests still pass (`python3 -I -m unittest`); a new op
+known-answer test; the nine known solutions and both calibration tests still pass (`python3 -I tests/test_olp.py`); a new op
 names its bit cost in `olp/bits.py` (`COST` and `recipe_bits`); a faster search gives the same best member, score and
 proof id on every existing record. A person reads every library pull request before it is merged.
 An idea that does not fit the tools yet goes in an issue (template "Task proposal").

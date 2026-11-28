@@ -162,13 +162,14 @@ class Tasks(unittest.TestCase):
             for d in t.get("depends_on", []): self.assertLess(pos[d], pos[t["id"]])
 
 class Library(unittest.TestCase):
-    def test_every_tool_is_documented_and_charged(self):
+    def test_every_tool_is_documented_and_has_a_charge(self):
         """The site's library list is generated from these, and an op nobody pays for would let noise look like English."""
         from olp import bits as BT, stats as STS
         for name, f in T.OPS.items():
             self.assertTrue((f.__doc__ or "").strip(), f"op {name} has no docstring")
             self.assertIn(name, BT.COST, f"op {name} has no entry in bits.COST")
             self.assertIn(name, T.PARAMS)
+        self.assertRaises(ValueError, BT.recipe_bits, [{"op": "not-an-op"}], 100)   # an op without a charge is refused
         for name, f in STS.STATS.items(): self.assertTrue((f.__doc__ or "").strip(), f"statistic {name} has no docstring")
 
     def test_site_carries_no_text_of_the_book(self):

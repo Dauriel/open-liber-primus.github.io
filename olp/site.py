@@ -357,8 +357,8 @@ def contribute():
          "It reports back a record, and a verified dead end counts."),
         ("Careful eyes", "Replay and read", "Run <code>bin/olp check</code> on someone's pull request and say what you got; read a "
          "claimed solution as English. That is the last rung of the ladder, and only people can do it."),
-        ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. A rune that differs from the page "
-         "images is worth an issue, with the page and the position (the reader shows positions on hover)."),
+        ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. If you compare a page with the original "
+         "images and a rune differs, open an issue with the page and the position (the reader shows positions on hover)."),
         ("Code", "Contribute a tool", "A new op, statistic, key stream, or a faster search. Accepted when it meets the bar below, then "
          "it appears in <a href=#library>the library</a> for everyone."),
     ]

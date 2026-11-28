@@ -1,0 +1,40 @@
+{
+ "id": "search-seg07-vigenere3",
+ "kind": "search",
+ "region": {
+  "segment": 7
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 3
+    }
+   }
+  }
+ },
+ "size": 24389,
+ "best": {
+  "index": 9573,
+  "score": -6.204022
+ },
+ "outcome": "dead_end",
+ "best_structure": {
+  "index": 240,
+  "G": 39.615274
+ },
+ "structure_outcome": "dead_end",
+ "task": "search-seg07-vigenere3",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-29"
+}

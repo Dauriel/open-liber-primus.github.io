@@ -151,7 +151,7 @@
     // With a section AND a method chosen (e.g. a click on a box of "What has been tried"), a panel sums up every
     // family of that method there, planned ones included, with the task prompt for what is still open.
     const SJ = {}, focus = $("#r-focus");
-    const WORD = { lead: ["lead", "! lead"], excluded: ["excluded", "⊘ excluded"], inconclusive: ["inconclusive", "? inconclusive"],
+    const WORD = { lead: ["lead", "! lead"], structure: ["structure", "◆ structure lead"], excluded: ["excluded", "⊘ excluded"], inconclusive: ["inconclusive", "? inconclusive"],
       part: ["shard", "in progress"], claimed: ["claimed", "~ claimed (sampled only)"], planned: ["open", "planned"], none: ["open", "not tried yet"] };
     async function showFocus(sec, m) {
       focus.replaceChildren(); if (sec === "" || !m) return;

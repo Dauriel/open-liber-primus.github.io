@@ -359,35 +359,41 @@ def tried_grouped(st):
     return "".join(out)
 
 
-def merged_per_day(days=30):
-    """Pull requests merged into main per day, from git history (squash merges end in "(#N)", merge commits start
-    "Merge pull request #N"). No API call: the site is built from a full clone. {} if git is unavailable."""
-    import datetime, subprocess
+def last_submissions(limit=None):
+    """The latest pull requests merged into main, from git history (no API call): date, number, title, author and
+    the record files each added. Squash merges end in "(#N)"; merge commits start "Merge pull request #N"."""
+    import subprocess
     try:
-        log = subprocess.run(["git", "-C", R.ROOT, "log", "--first-parent", "--format=%cs\t%s", "HEAD"],
+        log = subprocess.run(["git", "-C", R.ROOT, "log", "--first-parent", "--name-status", "--format=%x1e%cI%x1f%an%x1f%s", "HEAD"],
                              capture_output=True, text=True, timeout=30).stdout
-    except (OSError, subprocess.SubprocessError): return {}
-    today = datetime.datetime.now(datetime.timezone.utc).date()
-    out = {(today - datetime.timedelta(days=i)).isoformat(): 0 for i in range(days)}
-    for line in log.splitlines():
-        d, _, subj = line.partition("\t")
-        if d in out and (re.search(r"\(#\d+\)$", subj) or subj.startswith("Merge pull request #")): out[d] += 1
-    return dict(sorted(out.items()))
+    except (OSError, subprocess.SubprocessError): return []
+    out = []
+    for chunk in log.split("\x1e")[1:]:
+        head, _, files = chunk.partition("\n")
+        d, an, subj = (head.split("\x1f") + ["", "", ""])[:3]
+        m = re.search(r"\(#(\d+)\)$", subj) or re.match(r"Merge pull request #(\d+)", subj)
+        if not m: continue
+        recs = [os.path.splitext(os.path.basename(l.split("\t")[-1]))[0] for l in files.splitlines()
+                if l.startswith("A\t") and l.split("\t")[-1].startswith("records/")]
+        out.append({"time": d, "date": d[:10], "pr": int(m.group(1)), "title": re.sub(r"\s*\(#\d+\)$", "", subj), "author": an, "records": recs})
+        if limit and len(out) >= limit: break
+    return out
 
 
-def activity_chart(per_day, w=360, h=64):
-    """A single series of thin bars: merged pull requests per day. Hover a bar for its day."""
-    if not per_day: return ""
-    days = list(per_day); n = len(days); mx = max(per_day.values()) or 1; gap = 2; bw = (w - gap * (n - 1)) / n
-    out = [f'<svg class=activity viewBox="0 0 {w} {h + 16}" width="{w}" height="{h + 16}" role="img" '
-           f'aria-label="Pull requests merged per day, last {n} days">']
-    for i, d in enumerate(days):
-        v = per_day[d]; x = i * (bw + gap); bh = max(2, (h - 4) * v / mx) if v else 1.5
-        out.append(f'<g><title>{d}: {v} pull request{"s" if v != 1 else ""} merged</title>'
-                   f'<rect x="{x:.1f}" y="0" width="{bw:.1f}" height="{h}" fill="transparent"/>'
-                   f'<rect x="{x:.1f}" y="{h - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="{min(2, bw / 2):.1f}" fill="{SEQ[3] if v else "var(--grid)"}"/></g>')
-    out.append(f'<text x="0" y="{h + 13}" class="ml">{days[0][5:]}</text><text x="{w}" y="{h + 13}" text-anchor="end" class="ml">today</text></svg>')
-    return "".join(out)
+def submissions_section():
+    subs = last_submissions(12)
+    H = ["<section id=latest><h2>Last submissions</h2><p class=muted>Every pull request merged into the record, on a timeline: "
+         "drag it, zoom with + and −, click a dot to open its pull request. The latest are listed below. "
+         f"<a href='https://github.com/{REPO}/pulls?q=is%3Apr+is%3Amerged'>All merged pull requests on GitHub →</a></p>"
+         "<div class=tlbar><button class=copy id=tl-out aria-label='zoom out'>−</button><button class=copy id=tl-in aria-label='zoom in'>+</button>"
+         "<span id=tl-info class='muted small'></span></div><div id=timeline class=timeline tabindex=0 aria-label='Timeline of merged pull requests'></div>"]
+    if not subs: return "".join(H) + "<p class=muted>None yet.</p></section>"
+    H.append("<div class=scroll><table class=subs><tr><th>date</th><th>pull request</th><th>by</th><th>records added</th></tr>")
+    for x in subs:
+        recs = ", ".join(f"<code>{esc(r)}</code>" for r in x["records"][:4]) + (f" and {len(x['records']) - 4} more" if len(x["records"]) > 4 else "")
+        H.append(f"<tr><td class=nowrap>{esc(x['date'])}</td><td><a href='https://github.com/{REPO}/pull/{x['pr']}'>#{x['pr']}</a> "
+                 f"{esc(x['title'])}</td><td class=nowrap>{esc(x['author'])}</td><td>{recs or '<span class=muted>none</span>'}</td></tr>")
+    return "".join(H) + "</table></div></section>"
 
 
 def shard_grid(cp, cell=12, gap=3, cols=25):
@@ -793,14 +799,6 @@ def number_sections(page):
     return re.sub(r"<section id=\w+>", tag, page)
 
 
-def activity_panel():
-    per = merged_per_day(30)
-    if not per: return ""
-    tot = sum(per.values())
-    return (f"<div class=activitybox><span class=when>Activity</span><b>{tot}</b> pull request{'s' if tot != 1 else ''} merged "
-            f"in the last 30 days{activity_chart(per)}</div>")
-
-
 def futhorc():
     """The 29 runes with their primes: the alphabet itself (not text from the book)."""
     return ("<div class=futhorc aria-label='The Gematria Primus: 29 runes and their primes'>"
@@ -923,10 +921,10 @@ def build(d):
          f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
          f"<div class=tile><b>{cells.get('excluded', 0)}</b><span>method × section pairs ruled out (exact form)</span></div>"
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
-         "</div>" + activity_panel() + futhorc() + "</div></header>",
+         "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
          "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#resources>Resources</a>"
-         "<a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
+         "<a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
          # --- book
          "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click a page or a section to open that section's own page: its runes, "
          "everything tried on it, its tasks, a prompt for your agent and the commands to run. Pages and sections follow the page and section marks of the pinned "
@@ -1052,10 +1050,12 @@ def build(d):
         H.append("</div>")
     H.append("</div></section>")
     # --- contribute
-    H.append(contribute() + "</main>" + tail(data(), ""))
+    H.append(contribute() + submissions_section() + "</main>" + tail(data(), ""))
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(number_sections("\n".join(H)))
     open(os.path.join(d, "join.txt"), "w", encoding="utf-8").write(join_txt())
     open(os.path.join(d, "import.txt"), "w", encoding="utf-8").write(import_txt())
+    json.dump({"repo": REPO, "submissions": last_submissions()}, open(os.path.join(d, "submissions.json"), "w", encoding="utf-8"),
+              separators=(",", ":"), ensure_ascii=False)
     rd = os.path.join(d, "records"); os.makedirs(os.path.join(rd, "s"), exist_ok=True)
     def dump(obj, path): json.dump(obj, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     dump({"generated_by": f"open-liber-primus {VERSION}", "site": SITE, "count": len(idx), "records": idx}, os.path.join(rd, "index.json"))

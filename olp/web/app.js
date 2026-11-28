@@ -190,6 +190,53 @@
     apply();
   })();
 
+  // Timeline of merged pull requests (front page): drag to pan, + / − to zoom, click a dot to open the pull request.
+  if ($("#timeline")) (async () => {
+    const box = $("#timeline"), info = $("#tl-info");
+    let data;
+    try { data = await (await fetch("submissions.json")).json(); } catch (e) { info.textContent = "Timeline needs http (not a file)."; return; }
+    const subs = data.submissions.map(x => ({ ...x, t: Date.parse(x.time) })).sort((a, b) => a.t - b.t);
+    const DAY = 864e5, now = Date.now();
+    if (!subs.length) { info.textContent = "No submissions yet."; return; }
+    const t0 = Math.min(subs[0].t, now - 14 * DAY) - DAY, t1 = now + DAY;
+    let pxPerDay = Math.max(8, box.clientWidth / 21);
+    const inner = el("div", "tlinner"); box.append(inner);
+    function draw() {
+      const W = Math.max(box.clientWidth, (t1 - t0) / DAY * pxPerDay), x = t => (t - t0) / (t1 - t0) * W;
+      inner.style.width = W + "px"; inner.replaceChildren(el("div", "tlaxis"));
+      const step = pxPerDay >= 60 ? 1 : pxPerDay >= 20 ? 7 : 30;           // label every day, week or month
+      for (let t = Math.ceil(t0 / DAY) * DAY; t <= t1; t += DAY) {
+        const tick = el("div", "tltick" + ((t / DAY) % step === 0 ? " major" : "")); tick.style.left = x(t) + "px";
+        if ((t / DAY) % step === 0) tick.append(el("span", null, new Date(t).toISOString().slice(5, 10)));
+        inner.append(tick);
+      }
+      const now_ = el("div", "tlnow"); now_.style.left = x(now) + "px"; now_.title = "now"; inner.append(now_);
+      const lanes = [];                                                      // stack dots that would overlap
+      for (const s of subs) {
+        const px = x(s.t); let lane = lanes.findIndex(e => px - e > 16); if (lane < 0) { lane = lanes.length; lanes.push(0); }
+        lanes[lane] = px;
+        const a = el("a", "tldot"); a.href = `https://github.com/${data.repo}/pull/${s.pr}`; a.target = "_blank"; a.rel = "noopener";
+        a.style.left = px + "px"; a.style.bottom = (34 + lane * 18) + "px";
+        a.title = `#${s.pr} ${s.title} · ${s.author} · ${s.time.slice(0, 16).replace("T", " ")}` + (s.records.length ? ` · ${s.records.length} record${s.records.length > 1 ? "s" : ""}` : "");
+        a.setAttribute("aria-label", a.title); inner.append(a);
+      }
+      info.textContent = `${subs.length} merged pull request${subs.length > 1 ? "s" : ""} since ${subs[0].date}`;
+    }
+    function zoom(f) {
+      const mid = (box.scrollLeft + box.clientWidth / 2) / inner.offsetWidth;
+      pxPerDay = Math.min(2000, Math.max(2, pxPerDay * f)); draw();
+      box.scrollLeft = mid * inner.offsetWidth - box.clientWidth / 2;
+    }
+    $("#tl-in").onclick = () => zoom(1.6); $("#tl-out").onclick = () => zoom(1 / 1.6);
+    let drag = null, moved = false;                                          // drag to pan; a drag is not a click
+    box.addEventListener("pointerdown", e => { drag = { x: e.clientX, s: box.scrollLeft }; moved = false; });
+    window.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) moved = true; box.scrollLeft = drag.s - dx; });
+    window.addEventListener("pointerup", () => { drag = null; });
+    box.addEventListener("click", e => { if (moved) { e.preventDefault(); moved = false; } }, true);
+    box.addEventListener("keydown", e => { if (e.key === "+" || e.key === "=") zoom(1.6); if (e.key === "-") zoom(1 / 1.6); });
+    draw(); box.scrollLeft = inner.offsetWidth;                              // start at today
+  })();
+
   // Gematria Primus calculator: the same reading rule as olp/runes.py from_latin (longest reading first, qu -> cw, q -> c)
   const READ = D.runes.flatMap(([, , , rs], i) => rs.map(r => [r, i])).sort((x, y) => y[0].length - x[0].length);
   const isPrime = n => { if (n < 2) return false; for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; };

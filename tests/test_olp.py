@@ -183,6 +183,41 @@ class AutoMerge(unittest.TestCase):
         for evil in ("@everyone [x](http://e.vil)", "a`b<img src=x>", "line\nbreak"):     # nothing from a PR survives into a comment
             self.assertTrue(set(am.clean(evil)) <= set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-?"))
 
+class Structure(unittest.TestCase):
+    """The language-independent detector (olp/structure.py): known answers, calibration, and the search fields."""
+    def test_sees_language_that_is_not_english(self):
+        from olp import structure as SG
+        c = corpus.load(); r = json.load(open(os.path.join(os.path.dirname(__file__), "..", "records", "solutions", "seg01-vigenere-divinity.json")))
+        a, b = c.span(r["region"]); plain = T.apply(r["recipe"], c.runes[a:b], list(range(a, b)))
+        perm = list(range(29)); random.Random(7).shuffle(perm); other = [perm[x] for x in plain]   # same text, unknown letters
+        self.assertFalse(S.evidence(other, 10)["significant"])           # English tests see nothing...
+        self.assertTrue(SG.evidence(other, 10)["significant"])           # ...the structure test still does
+
+    def test_no_structure_leads_on_random_text(self):
+        from olp import structure as SG
+        rng = random.Random("structure-calibration")
+        for n in (300, 1000, 3000):
+            for _ in range(40):
+                self.assertFalse(SG.evidence([rng.randrange(29) for _ in range(n)], 0)["significant"])
+
+    def test_search_carries_and_checks_structure(self):
+        fam = {"steps": [{"op": "shift", "k": {"var": "k"}}], "vars": {"k": {"range": [0, 28]}}}
+        rec, ev, sv = R.search_record(fam, {"segment": 3})          # section 3 is a single substitution: frequencies survive
+        rec.update({"id": "t", "author": "t"})
+        self.assertEqual((rec["best_structure"]["index"], rec["structure_outcome"]), (0, "lead"))   # all members tie: lowest index
+        self.assertEqual(R.check(rec)["status"], "verified")
+        bad = copy.deepcopy(rec); bad["best_structure"]["index"] = 5
+        self.assertEqual(R.check(bad)["status"], "rejected")              # a tie must go to the lowest index
+        bad = copy.deepcopy(rec); bad["structure_outcome"] = "dead_end"
+        self.assertEqual(R.check(bad)["status"], "rejected")
+        bad = copy.deepcopy(rec); bad["best_structure"]["G"] += 1
+        self.assertEqual(R.check(bad)["status"], "rejected")
+        bad = copy.deepcopy(rec); del bad["structure_outcome"]
+        self.assertEqual(R.check(bad)["status"], "rejected")              # the two fields come together
+        from olp.site import tier
+        self.assertEqual(tier({**rec, "outcome": "dead_end", "_res": {"status": "verified"}})[0], "structure")   # its own tier
+        self.assertEqual(tier({**rec, "_res": {"status": "verified"}})[0], "lead")    # an English lead outranks it
+
 class Views(unittest.TestCase):
     def test_method_labels_ignore_parameters(self):
         from olp.site import method

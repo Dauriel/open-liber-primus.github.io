@@ -126,19 +126,15 @@ def main(argv):
         if task:
             t = next(t for t in TK.load() if t["id"] == task[0]); fam, region = t["family"], t["region"]
         else: fam, region = arg_json(args[0]), arg_json(args[1])
-        c = corpus.load(); a, b = c.span(region); n = F.size(fam); best = (-math.inf, -1)
-        lo, hi = (int(rng[0]), int(rng[1])) if rng else (0, n); m = hi - lo
-        for i in range(lo, hi):
-            s = S.score(T.apply(F.member(fam, i), c.runes[a:b], list(range(a, b))))
-            if s > best[0]: best = (s, i)
-            if m > 1000 and (i - lo) % (m // 20) == 0: print(f"  {i - lo}/{m}", file=sys.stderr)
-        top = T.apply(F.member(fam, best[1]), c.runes[a:b], list(range(a, b)))
-        ev = S.evidence(top, R.search_bits(fam, best[1], b - a))
-        rec = {"kind": "search", "region": region, "family": fam, "size": n,
-               "best": {"index": best[1], "score": round(best[0], 6)}, "outcome": "lead" if ev["significant"] else "dead_end"}
-        if rng: rec["range"] = [lo, hi]
+        n = F.size(fam); lo, hi = (int(rng[0]), int(rng[1])) if rng else (0, n); m = hi - lo
+        def prog(j, m):
+            if m > 1000 and j % (m // 20) == 0: print(f"  {j}/{m}", file=sys.stderr)
+        rec, ev, sv = R.search_record(fam, region, lo, hi, prog)
+        c = corpus.load(); a, b = c.span(region)
+        top = T.apply(F.member(fam, rec["best"]["index"]), c.runes[a:b], list(range(a, b)))
         if task: rec["task"] = task[0]
-        print(json.dumps(ev)); print("best member:", json.dumps(F.member(fam, best[1])), "\n", to_latin(top)[:120])
+        print(json.dumps(ev)); print("structure:", json.dumps(sv))
+        print("best member:", json.dumps(F.member(fam, rec["best"]["index"])), "\n", to_latin(top)[:120])
         if out: write(stamp(rec), out[0])
         return 0
     if cmd == "shard":

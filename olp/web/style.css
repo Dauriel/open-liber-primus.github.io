@@ -160,3 +160,4 @@ svg a .lnk{fill:var(--accent);text-decoration:underline}
 .activitybox{margin-top:1.4rem;display:inline-flex;flex-direction:column;gap:.35rem;border:1px solid #2e2d29;border-radius:4px;padding:.8rem 1rem;background:#0d0d0c;color:var(--muted);font-size:14px}
 .activitybox b{color:#fff;font:500 1.3rem var(--mono);margin-right:.35rem}.activitybox .when{margin-bottom:.1rem}.activity{display:block;max-width:100%;height:auto;margin-top:.3rem}
 .activity g:hover rect+rect{fill:var(--accent)}
+.t-structure{background:transparent;color:var(--warn);border-color:var(--warn)}

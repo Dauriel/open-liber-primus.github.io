@@ -86,6 +86,7 @@ def record_reasons(rec, stem, author, seen, by_id):
     res = R.check(rec, replay=True)
     if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {re.sub(r"[^A-Za-z0-9 .,:;=_/+-]", "?", str(res.get('reason', '')))[:200]}".strip()]
     if rec.get("kind") == "search" and rec.get("outcome") == "lead": reasons.append(f"`{stem}` is a LEAD: a person should look at it")
+    if rec.get("kind") == "search" and rec.get("structure_outcome") == "lead": reasons.append(f"`{stem}` is a STRUCTURE LEAD (letter frequencies far from random, any language): a person should look at it")
     return reasons
 
 def merged_today(repo, login):

@@ -14,11 +14,15 @@ kind "search":      family, size, best {index, score}, outcome "dead_end" | "lea
                     where size is the WHOLE family, also for a shard (slicing a search must not lower the charge).
                     The result carries `power` (olp/power.py): whether a dead end excludes the family or is
                     inconclusive.
+                    Optional (new searches carry them): best_structure {index, G} and structure_outcome
+                    "dead_end" | "lead": the member with the most letter-frequency structure (olp/structure.py; ties
+                    go to the lowest index) and whether it is significant. A STRUCTURE LEAD is language-independent:
+                    it never closes a task, is never merged without a person, and is never a solution.
 kind "measurement": statistic, params, value, optional null {"shuffles": K, "tail": "high"|"low", "p_value": p}
                     (p = share of seeded shuffles of the region at least as extreme, add-one smoothed).
 The proof id of a record is the sha256 of its verifiable fields in canonical JSON; anyone can recompute it."""
 import hashlib, json, math, os, random
-from . import corpus, transforms, score as S, bits as B, family as F, stats as ST, words as W, power as P
+from . import corpus, transforms, score as S, bits as B, family as F, stats as ST, words as W, power as P, structure as SG
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FULL_BUDGET = 50_000_000          # rune-steps a verifier replays in full (about 25 s of stdlib Python)
@@ -26,7 +30,7 @@ SPOT_BUDGET = 2_000_000           # rune-steps for a seeded spot check
 KINDS = {"solution": ("recipe", "output_sha256"), "search": ("family", "size", "best", "outcome"),
          "measurement": ("statistic", "params", "value")}
 COMMON = {"id", "kind", "region", "author", "agent", "model", "date", "task", "notes", "null"}
-OPTIONAL = {"search": {"range"}}
+OPTIONAL = {"search": {"range", "best_structure", "structure_outcome"}}
 
 def canon(x): return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 def output_hash(runes): return hashlib.sha256(",".join(map(str, runes)).encode()).hexdigest()
@@ -34,7 +38,8 @@ def output_hash(runes): return hashlib.sha256(",".join(map(str, runes)).encode()
 def proof_id(rec):
     keep = {k: rec[k] for k in ("kind", "region") + KINDS.get(rec.get("kind"), ()) if k in rec}
     if rec.get("kind") == "measurement" and "null" in rec: keep["null"] = rec["null"]
-    if rec.get("kind") == "search" and "range" in rec: keep["range"] = rec["range"]   # absent: ids of whole searches unchanged
+    for k in ("range", "best_structure", "structure_outcome"):     # absent: the ids of older records are unchanged
+        if rec.get("kind") == "search" and k in rec: keep[k] = rec[k]
     return hashlib.sha256(canon(keep).encode()).hexdigest()
 
 def _region(rec):
@@ -86,15 +91,33 @@ def check(rec, replay=True):
             else:
                 k = max(50, SPOT_BUDGET // max(n, 1)); rng = random.Random(proof_id(rec))
                 idx = sorted(set(lo + rng.randrange(hi - lo) for _ in range(k)))
+            stru = "best_structure" in rec or "structure_outcome" in rec
+            if stru:
+                if not ("best_structure" in rec and rec.get("structure_outcome") in ("lead", "dead_end")):
+                    return _fail("best_structure and structure_outcome come together")
+                gi, gv = int(rec["best_structure"]["index"]), float(rec["best_structure"]["G"])
+                if not lo <= gi < hi: return _fail(f"best_structure member {gi} is outside the range {lo}..{hi - 1}")
+                gg = SG.G(_run(F.member(fam, gi), c, a, b))
+                if abs(gg - gv) > 1e-6: return _fail(f"best_structure member {gi} has G {gg:.6f}, record says {gv}")
             for i in idx:
-                s = S.score(_run(F.member(fam, i), c, a, b))
+                o = _run(F.member(fam, i), c, a, b); s = S.score(o)
                 if s > bs + 1e-6: return _fail(f"member {i} scores {s:.6f}, above the claimed best {bs}")
+                if stru:
+                    g = SG.G(o)
+                    if g > gv + 1e-6: return _fail(f"member {i} has G {g:.6f}, above the claimed best_structure {gv}")
+                    if i < gi and abs(g - gv) <= 1e-6: return _fail(f"member {i} ties best_structure and comes first (ties go to the lowest index)")
             ev = S.evidence(_run(F.member(fam, bi), c, a, b), search_bits(fam, bi, n))
             want = "lead" if ev["significant"] else "dead_end"
             if rec["outcome"] != want: return _fail(f"outcome should be {want!r}", evidence=ev)
             pw = P.power(n, ev["bits"])
-            return {"status": "verified" if full else "spot-checked", "replayed": len(idx), "size": size, "evidence": ev,
-                    "power": pw, "excludes": rec["outcome"] == "dead_end" and full and pw >= P.EXCLUDES}
+            out = {"status": "verified" if full else "spot-checked", "replayed": len(idx), "size": size, "evidence": ev,
+                   "power": pw, "excludes": rec["outcome"] == "dead_end" and full and pw >= P.EXCLUDES}
+            if stru:
+                sv = SG.evidence(_run(F.member(fam, gi), c, a, b), search_bits(fam, gi, n))
+                want = "lead" if sv["significant"] else "dead_end"
+                if rec["structure_outcome"] != want: return _fail(f"structure_outcome should be {want!r}", structure=sv)
+                out["structure"] = sv
+            return out
         if kind == "measurement":
             name = rec["statistic"]
             if name not in ST.STATS: return _fail(f"unknown statistic {name!r}")
@@ -112,6 +135,25 @@ def check(rec, replay=True):
             return out
     except (ValueError, KeyError, TypeError, IndexError) as e:
         return _fail(f"malformed: {e}")
+
+def search_record(fam, region, lo=None, hi=None, progress=None):
+    """Run members lo..hi-1 of a family on a region; return the search record (without author fields), the English
+    evidence of its best member and the structure evidence of its most structured member."""
+    c = corpus.load(); a, b = c.span(region); n = b - a; size = F.size(fam)
+    lo = 0 if lo is None else lo; hi = size if hi is None else hi
+    best, bestg = (-math.inf, -1), (-math.inf, -1)
+    for i in range(lo, hi):
+        o = _run(F.member(fam, i), c, a, b); s = S.score(o); g = SG.G(o)
+        if s > best[0]: best = (s, i)
+        if g > bestg[0] + 1e-9: bestg = (g, i)                    # strictly greater: ties keep the lowest index
+        if progress: progress(i - lo, hi - lo)
+    ev = S.evidence(_run(F.member(fam, best[1]), c, a, b), search_bits(fam, best[1], n))
+    sv = SG.evidence(_run(F.member(fam, bestg[1]), c, a, b), search_bits(fam, bestg[1], n))
+    rec = {"kind": "search", "region": region, "family": fam, "size": size,
+           "best": {"index": best[1], "score": round(best[0], 6)}, "outcome": "lead" if ev["significant"] else "dead_end",
+           "best_structure": {"index": bestg[1], "G": round(bestg[0], 6)}, "structure_outcome": "lead" if sv["significant"] else "dead_end"}
+    if (lo, hi) != (0, size): rec["range"] = [lo, hi]
+    return rec, ev, sv
 
 def search_bits(fam, i, n):
     """A search pays for choosing among its members AND for its best member's own recipe, so a family holding one

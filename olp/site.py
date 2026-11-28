@@ -50,6 +50,7 @@ def tier(r):
     if r["kind"] == "solution": return ("solved", "✓", "solved")
     if r["kind"] == "measurement": return ("fact", "●", "fact")
     if r["outcome"] == "lead": return ("lead", "!", "lead")
+    if r.get("structure_outcome") == "lead": return ("structure", "◆", "structure lead")   # any language; a person looks
     if res.get("status") == "spot-checked": return ("claimed", "~", "claimed (sampled)")
     if "range" in r and R.shard(r) != (0, r["size"]): return ("shard", "▣", "shard done")
     return ("excluded", "⊘", "excluded") if res.get("excludes") else ("inconclusive", "?", "inconclusive")
@@ -279,6 +280,7 @@ def fam_cell(st, fam, s):
     t = {"region": {"segment": s["k"]}, "family": fam}
     cv = TK.coverage(t, [(r, r["_res"]) for r in rs]); frac = cv["covered"] / F.size(fam)
     if cv["leads"]: return "lead", frac, rs
+    if any(r.get("structure_outcome") == "lead" for r in rs): return "structure", frac, rs
     if frac >= 1: return ("excluded" if all(r["_res"].get("excludes") for r in rs if r["id"] in cv["records"]) else "inconclusive"), frac, rs
     if frac > 0: return "part", frac, rs
     if cv["claimed"]: return "claimed", frac, rs
@@ -337,15 +339,16 @@ def tried_grouped(st):
         for j, s in enumerate(unsolved):
             x = lab + j * cw
             cells = [(f, *fam_cell(st, f, s)) for f in sorted(fs, key=F.size)]
-            n = {k: sum(1 for c in cells if c[1] == k) for k in ("lead", "excluded", "inconclusive", "part", "claimed", "planned")}
+            n = {k: sum(1 for c in cells if c[1] == k) for k in ("lead", "structure", "excluded", "inconclusive", "part", "claimed", "planned")}
             best_part = max([c[2] for c in cells if c[1] == "part"] + [0])
             if n["lead"]: fill, mark = STATUS["warning"], "!"
+            elif n["structure"]: fill, mark = STATUS["warning"], "◆"
             elif n["excluded"]: fill, mark = DONE, f"⊘{n['excluded']}" + (f" {100 * best_part:.0f}%" if best_part else "")
             elif n["part"]: fill, mark = PART, f"{100 * best_part:.0f}%" if best_part >= 0.01 else "<1%"
             elif n["inconclusive"]: fill, mark = "var(--open)", f"?{n['inconclusive']}"
             elif n["claimed"]: fill, mark = "var(--empty)", "~"
             else: fill, mark = "var(--empty)", ""
-            word = {"lead": "LEAD", "excluded": "excluded", "inconclusive": "inconclusive", "part": "partly covered",
+            word = {"lead": "LEAD", "structure": "STRUCTURE LEAD (any language)", "excluded": "excluded", "inconclusive": "inconclusive", "part": "partly covered",
                     "claimed": "claimed (sampled)", "planned": "planned", "none": "not tried"}
             tip = f"segment {s['k']} · {m} (click for the attempts)\n" + "\n".join(f"{fam_summary(f)}: {word[c]}" + (f" ({100 * fr:.1f}%)" if c == "part" else "") for f, c, fr, _ in cells)
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if n["planned"] and fill == "var(--empty)" else ""
@@ -568,7 +571,7 @@ def records_table(rows, rel):
 
 def records_page(st, idx):
     methods = sorted({x["method"] for x in idx}); results = [("solved", "✓ solved"), ("lead", "! lead"), ("excluded", "⊘ excluded"),
-        ("inconclusive", "? inconclusive"), ("shard", "▣ shard done"), ("claimed", "~ claimed"), ("fact", "● fact")]
+        ("structure", "◆ structure lead"), ("inconclusive", "? inconclusive"), ("shard", "▣ shard done"), ("claimed", "~ claimed"), ("fact", "● fact")]
     opt = lambda vals: "".join(f"<option value='{esc(v)}'>{esc(l)}</option>" for v, l in vals)
     return ("<header class='hero sub'><div class=wrap><p class=eyebrow><a href='../'>open-liber-primus</a> · records</p>"
             f"<h1>Every record</h1><p class=lede>{len(idx):,} verified records: solutions, searches (dead ends included), brute-force "

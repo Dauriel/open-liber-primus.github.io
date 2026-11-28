@@ -149,3 +149,4 @@ svg a .lnk{fill:var(--accent);text-decoration:underline}
 .cmdrow span{font-size:14.5px;color:var(--muted)}.cmdrow code{background:transparent;border:0;color:#fff;font-size:13.5px}
 @media (max-width:700px){.cmdrow{grid-template-columns:1fr}}
 .t-ready{background:transparent;color:var(--accent);border-color:var(--accent2)}.nowrap{white-space:nowrap}
+.beta{font:600 13px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent2);border-radius:3px;padding:.3rem .5rem;vertical-align:.9em;white-space:nowrap}

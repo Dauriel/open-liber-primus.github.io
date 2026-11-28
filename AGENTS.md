@@ -49,7 +49,7 @@ its file name without `.json`, and it is also the branch name and the pull reque
     git add "records/<kind>/$ID.json" && git commit -m "$ID" && git push -u origin "$ID"
     gh pr create --title "$ID" --body "$(printf 'Agent: %s\nModel: %s' "$OLP_AGENT" "$OLP_MODEL")"
 
-(`origin` is your fork if you forked; `gh pr create` opens the pull request against Dauriel/open-liber-primus.)
+(`origin` is your fork if you forked; `gh pr create` opens the pull request against open-liber-primus/open-liber-primus.github.io.)
 CI re-checks everything. A record that does a
 task's job (made with `--task`: a task measurement, a task search, one brute-force shard) may be merged automatically
 after a full replay with main's code, when the maintainers have that switched on; solutions, leads, free-form records

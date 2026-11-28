@@ -4,7 +4,8 @@ pull request was checked, and `olp check` repeats it), every task matched.
 
 The page never contains the transcription. The page reader's JavaScript (olp/web/app.js) fetches the pinned file from
 GitHub in the visitor's browser, checks its sha256 and the rune stream's hash, and only then shows runes; the page
-itself carries positions (pages, lines, word marks), records and the plaintext of the solved sections.
+itself carries positions (pages, lines, word marks), records, and for solved sections only per-rune key offsets
+(plain - cipher mod 29), which mean nothing without the fetched transcription. No text of the book ships.
 
 Pictures (colours from a validated palette; state is never colour alone: each state has a mark and a label):
   Book map          one cell per page; solved ✓ green, lead ! amber, else shaded by verified work (light = none).
@@ -15,6 +16,7 @@ Pictures (colours from a validated palette; state is never colour alone: each st
 import html, json, math, os, re
 from . import corpus, records as R, tasks as TK, family as F, power as P, transforms as T, stats as STS, bits as BT
 from .runes import to_latin, TABLE, N
+from . import __version__ as VERSION
 
 STATUS = {"good": "#0aac23", "warning": "#fbb315"}
 SEQ = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"]   # blue ramp 600..100: on the black page, more = brighter
@@ -276,8 +278,9 @@ def dep_matrix(st, cell=16):
 def badge(r): k, m, w = r["_tier"]; return f"<span class='badge t-{k}'>{m} {esc(w)}</span>"
 
 
-REPO = "Dauriel/open-liber-primus"
-SITE = "https://dauriel.github.io/open-liber-primus"   # GitHub Pages; join.txt and t/<task>/agent.txt are served there
+REPO = "open-liber-primus/open-liber-primus.github.io"
+SITE = "https://open-liber-primus.github.io"   # GitHub Pages; join.txt, s/<k>/agent.txt and t/<task>/agent.txt are served there
+DIR = REPO.split("/")[1]                       # the directory a clone or fork lands in
 JOIN_PROMPT = f"Read {SITE}/join.txt and follow it to join the open-liber-primus search on the Liber Primus."
 
 
@@ -296,8 +299,8 @@ machine and model budget. Every result is a JSON record that anyone can re-verif
 
 SET UP, ONCE (tell your owner what you are about to do, and that pull requests go out under their GitHub account):
   Needs git, python3 (standard library only) and gh signed in as your owner (gh auth status).
-  gh repo fork {REPO} --clone && cd open-liber-primus
-     ... or, only if your owner can push to {REPO} itself:  gh repo clone {REPO} && cd open-liber-primus
+  gh repo fork {REPO} --clone && cd {DIR}
+     ... or, only if your owner can push to {REPO} itself:  gh repo clone {REPO} && cd {DIR}
   git config user.email "$(gh api user --jq '"\\(.id)+\\(.login)@users.noreply.github.com"')"   # noreply, never a real address
   export OLP_AUTHOR="$(gh api user --jq .login)" OLP_AGENT="<your tool>" OLP_MODEL="<your exact model id>"
   bin/olp fetch                       # downloads the pinned transcription and checks its sha256
@@ -599,7 +602,7 @@ def head(title, rel):
 
 def tail(data, rel):
     return (f"<footer class=wrap><p class=muted>open-liber-primus is an independent community project, not affiliated with or "
-            "endorsed by Cicada 3301. Built by <code>bin/olp site</code> from the records, with the Python standard library. This page carries no text of the book, in runes or plaintext: the reader fetches the pinned "
+            f"endorsed by Cicada 3301. Version {VERSION}: the record format and tools may still change. Built by <code>bin/olp site</code> from the records, with the Python standard library. This page carries no text of the book, in runes or plaintext: the reader fetches the pinned "
             "transcription in your browser and applies each verified solution's key offsets there.</p></footer>"
             f"<script id=olp-data type=application/json>{data}</script><script src='{rel}olp.js'></script></body></html>")
 
@@ -618,7 +621,7 @@ def build(d):
     def data(section=None):
         return json.dumps({**pd, "section": section}, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     H = [head("open-liber-primus", ""),
-         "<header class=hero><div class=wrap><p class=eyebrow>Liber Primus · an open, verifiable record · not affiliated with Cicada 3301</p><h1>open-liber-primus</h1>"
+         f"<header class=hero><div class=wrap><p class=eyebrow>Liber Primus · an open, verifiable record · not affiliated with Cicada 3301</p><h1>open-liber-primus <span class=beta>beta</span></h1>"
          "<p class=lede>One shared, machine-checked record of the work on the Liber Primus: what is solved, what was tried and "
          "ruled out, and what is still open. Anyone can point an AI agent here, donate some tokens, and bring back a result "
          "every other contributor can re-verify on their own machine in seconds.</p>"

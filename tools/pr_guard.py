@@ -1,11 +1,15 @@
 """CI guard for pull requests. Usage: python3 -I tools/pr_guard.py <base-sha> <pr-author>
 - records are append-only: a PR may add records, never modify or delete one;
 - every added record must name the PR author as its author (credit follows the PR, nothing else);
+- an added record may not repeat the proof id of an existing record (the same claim twice);
 - a PR that changes the library (olp/, tests/, corpus/, tools/, .github/) is flagged for human review: its
   record checks ran with the PR's own code, so they prove nothing until a person has read that code."""
 import json, os, subprocess, sys
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
+from olp.records import proof_id
 base, author = sys.argv[1], sys.argv[2]
-diff = subprocess.run(["git", "diff", "--name-status", f"{base}...HEAD"], capture_output=True, text=True, check=True).stdout
+PR = os.environ.get("PR_DIR", ".")        # the pull request checkout (this script runs from the trusted base)
+diff = subprocess.run(["git", "-C", PR, "diff", "--name-status", f"{base}...HEAD"], capture_output=True, text=True, check=True).stdout
 bad, added, lib = [], [], []
 for line in diff.splitlines():
     st, path = line.split("\t")[0], line.split("\t")[-1]
@@ -13,11 +17,17 @@ for line in diff.splitlines():
         if st != "A": bad.append(f"{path}: records are append-only ({st})")
         elif path.endswith(".json"): added.append(path)
     elif path.split("/")[0] in ("olp", "tests", "corpus", "tools", ".github", "bin") or path == "olp_cli.py": lib.append(path)
+existing = {}
+for d in ("solutions", "searches", "measurements"):
+    dd = os.path.join(ROOT, "records", d)
+    for f in (os.listdir(dd) if os.path.isdir(dd) else []):
+        if f.endswith(".json"): existing[proof_id(json.load(open(os.path.join(dd, f), encoding="utf-8")))] = f"records/{d}/{f}"
 for p in added:
-    a = json.load(open(p, encoding="utf-8")).get("author")
-    if a != author: bad.append(f"{p}: author is {a!r}, but the pull request is by {author!r}")
+    r = json.load(open(os.path.join(PR, p), encoding="utf-8"))
+    if r.get("author") != author: bad.append(f"{p}: author is {r.get('author')!r}, but the pull request is by {author!r}")
+    if proof_id(r) in existing: bad.append(f"{p}: same claim as {existing[proof_id(r)]} (proof id {proof_id(r)[:16]})")
 for b in bad: print("GUARD FAIL", b)
 if lib: print("NEEDS HUMAN REVIEW (library change):", ", ".join(lib))
 print("added records:", " ".join(added) or "none")
-open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a").write(f"added={' '.join(added)}\n")
+open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a").write(f"added={' '.join(os.path.join(PR, p) for p in added)}\nlibrary={'yes' if lib else ''}\n")
 sys.exit(1 if bad else 0)

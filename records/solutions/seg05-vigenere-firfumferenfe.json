@@ -31,9 +31,9 @@
   }
  ],
  "output_sha256": "c9af55703d43b95a13a147bf7228dc0f3487661bbf19242e5bd0c33490c3afe6",
- "author": "cicada-solvers-2014",
+ "author": "liber-primus-community",
  "agent": "",
  "model": "",
  "date": "2026-11-28",
- "notes": "Key FIRFUMFERENFE, i.e. CIRCUMFERENCE with C, U and C read as F (iddqd keys file); literal F positions derived as for segment 1."
+ "notes": "Key FIRFUMFERENFE: CIRCUMFERENCE with each C written as F (key as in rtkd/iddqd's keys file). Unencrypted plaintext F runes at the listed positions, derived by beam search against the pinned known plaintext."
 }

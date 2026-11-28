@@ -1,5 +1,8 @@
 name: check
 # Untrusted pull requests run here: plain pull_request trigger, read-only token, no secrets, time limits.
+# The verdict on a PR's records comes from the BASE commit's code (checked out separately as "trusted"), so a PR
+# cannot vouch for itself by changing the checker. A PR that changes the library is also tested with its own code,
+# but that run only shows the change is self-consistent: a person must review it.
 on:
   pull_request:
   push:
@@ -12,27 +15,28 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, path: pr }
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with: { ref: "${{ github.event.pull_request.base.sha }}", path: trusted }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/cache@v4
-        with: { path: corpus/cache, key: "corpus-${{ hashFiles('corpus/*.json') }}" }
-      - name: Fetch the pinned corpus (sha256-checked)
-        run: bin/olp fetch
-      - name: Pull-request guard (append-only records, author = PR author)
+        with: { path: "*/corpus/cache", key: "corpus-${{ hashFiles('pr/corpus/*.json') }}" }
+      - name: Guard (trusted code) - append-only records, author = PR author, no duplicate claims
         if: github.event_name == 'pull_request'
         id: guard
-        run: python3 -I tools/pr_guard.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.user.login }}"
-      - name: Self-test of the verifier
-        run: python3 -I tests/test_olp.py
-      - name: Verify the records added by this pull request
+        env: { PR_DIR: "${{ github.workspace }}/pr" }
+        run: trusted/bin/olp fetch && python3 -I trusted/tools/pr_guard.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.user.login }}"
+      - name: Verify the added records (trusted code)
         if: github.event_name == 'pull_request' && steps.guard.outputs.added != ''
-        run: bin/olp check ${{ steps.guard.outputs.added }}
-      - name: Verify every record
+        run: trusted/bin/olp check ${{ steps.guard.outputs.added }}
+      - name: Library change - tests with the PR's own code (needs human review regardless)
+        if: github.event_name == 'push' || steps.guard.outputs.library == 'yes'
+        run: pr/bin/olp fetch && python3 -I pr/tests/test_olp.py
+      - name: Verify every record and build the site
         if: github.event_name == 'push'
-        run: bin/olp check
-      - name: Build the site
-        run: bin/olp site site
+        run: pr/bin/olp check && pr/bin/olp site site
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push'
         with: { path: site }

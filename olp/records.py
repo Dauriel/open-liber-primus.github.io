@@ -66,7 +66,7 @@ def check(rec):
             for i in idx:
                 s = S.score(_run(F.member(fam, i), c, a, b))
                 if s > bs + 1e-6: return _fail(f"member {i} scores {s:.6f}, above the claimed best {bs}")
-            ev = S.evidence(_run(F.member(fam, bi), c, a, b), math.log2(size))
+            ev = S.evidence(_run(F.member(fam, bi), c, a, b), search_bits(fam, bi, n))
             want = "lead" if ev["significant"] else "dead_end"
             if rec["outcome"] != want: return _fail(f"outcome should be {want!r}", evidence=ev)
             return {"status": "verified" if full else "spot-checked", "replayed": len(idx), "size": size, "evidence": ev}
@@ -87,6 +87,11 @@ def check(rec):
             return out
     except (ValueError, KeyError, TypeError, IndexError) as e:
         return _fail(f"malformed: {e}")
+
+def search_bits(fam, i, n):
+    """A search pays for choosing among its members AND for its best member's own recipe, so a family holding one
+    long fixed key is charged like that key."""
+    return math.log2(F.size(fam)) + B.recipe_bits(F.member(fam, i), n)
 
 def null_p(rec, f, r, pos, c):
     """Share of seeded shuffles of the region whose statistic is at least as extreme (add-one smoothed).

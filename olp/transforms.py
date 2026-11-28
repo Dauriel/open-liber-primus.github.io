@@ -31,7 +31,7 @@ def _literal(rule, positions):
     rule = rule or {}
     runes = {INDEX[r] for r in rule.get("runes", [])}
     pos = set(rule.get("positions", []))
-    return lambda i, x: x in runes or positions[i] in pos
+    return lambda i, x: x in runes or (bool(pos) and positions[i] in pos)
 
 def _keyed(runes, positions, keygen, step):
     lit = _literal(step.get("literal"), positions)

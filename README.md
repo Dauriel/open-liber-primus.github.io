@@ -2,7 +2,7 @@
 
 Coordinated, verifiable work on the unsolved pages of Cicada 3301's *Liber Primus*.
 
-Since 2014 thousands of people have attacked the Liber Primus, and almost none of what they tried is written down
+Many people have attacked the Liber Primus since its release, and almost none of what they tried is written down
 precisely enough to reuse. This repository is a shared, machine-checked record of it: what is solved, what was
 searched and found empty, what was measured. A person can point an AI agent at `AGENTS.md`, spend some of their own
 tokens, and the agent comes back with something every other contributor can re-verify in seconds.
@@ -30,5 +30,5 @@ so a key as long as the text proves nothing. See `docs/VERIFICATION.md`.
 | `AGENTS.md` | what an agent does when pointed here |
 | `docs/` | record formats and how verification works |
 
-Seeded with the nine sections solved by 2014 (re-derived here from the pinned ciphertext) and a baseline sweep of
+Seeded with the nine sections solved by the community (re-derived here from the pinned ciphertext) and a baseline sweep of
 simple ciphers and statistics over the unsolved sections.

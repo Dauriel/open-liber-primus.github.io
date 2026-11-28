@@ -61,7 +61,7 @@ def main(argv):
             if s > best[0]: best = (s, i)
             if n > 1000 and i % (n // 20) == 0: print(f"  {i}/{n}", file=sys.stderr)
         top = T.apply(F.member(fam, best[1]), c.runes[a:b], list(range(a, b)))
-        ev = S.evidence(top, math.log2(n))
+        ev = S.evidence(top, R.search_bits(fam, best[1], b - a))
         rec = {"kind": "search", "region": region, "family": fam, "size": n,
                "best": {"index": best[1], "score": round(best[0], 6)}, "outcome": "lead" if ev["significant"] else "dead_end"}
         print(json.dumps(ev)); print("best member:", json.dumps(F.member(fam, best[1])), "\n", to_latin(top)[:120])

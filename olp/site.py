@@ -41,8 +41,9 @@ def state():
         a, b = c.span({"page": i})
         seg = next(s for s in segs if s["span"][0] <= a < s["span"][1])
         touch = [r for r in ok if r["_span"][0] < b and a < r["_span"][1]]
+        work = sum(r["size"] if r["kind"] == "search" else 1 for r in touch)   # keys tried + measurements
         pages.append({"i": i, "span": (a, b), "seg": seg["k"], "solved": bool(seg["solved"]),
-                      "lead": bool(seg["lead"]), "n": len(touch), "records": touch})
+                      "lead": bool(seg["lead"]), "n": work, "records": touch})
     return {"corpus": c, "records": recs, "ok": ok, "tasks": tasks, "segs": segs, "pages": pages}
 
 
@@ -103,18 +104,18 @@ def esc(x): return html.escape(str(x), quote=True)
 def book_map(st, cols=12, cell=46, gap=4):
     pages = st["pages"]; rows = math.ceil(len(pages) / cols)
     W, H = cols * (cell + gap) + 40, rows * (cell + gap) + 30
-    mx = max([p["n"] for p in pages if not p["solved"]] + [1])
+    mx = max([math.log10(p["n"] + 1) for p in pages if not p["solved"]] + [1])
     out = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Book map: one cell per page">']
     for p in pages:
         x = 30 + (p["i"] % cols) * (cell + gap); y = 10 + (p["i"] // cols) * (cell + gap)
         if p["solved"]: fill, icon = STATUS["good"], "✓"
         elif p["lead"]: fill, icon = STATUS["warning"], "!"
         else:
-            fill = "var(--empty)" if p["n"] == 0 else SEQ[min(len(SEQ) - 1, round((len(SEQ) - 1) * p["n"] / mx))]; icon = ""
+            fill = "var(--empty)" if p["n"] == 0 else SEQ[min(len(SEQ) - 1, round((len(SEQ) - 1) * math.log10(p["n"] + 1) / mx))]; icon = ""
         kinds = {}
         for r in p["records"]: kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
         tip = f"page {p['i']} · segment {p['seg']} · {'SOLVED' if p['solved'] else 'LEAD' if p['lead'] else 'open'} · " + \
-              (", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) or "nothing tried yet")
+              (", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) or "nothing tried yet") + (f" · {p['n']:,} keys tried + measurements" if p["n"] else "")
         out.append(f'<a href="#seg{p["seg"]}"><g class="cell"><title>{esc(tip)}</title>'
                    f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="4" fill="{fill}"/>'
                    f'<text x="{x + 5}" y="{y + 14}" class="pn">{p["i"]}</text>'
@@ -176,12 +177,13 @@ def build(d):
          f"<div class=tile><b>{len(st['ok'])}</b>verified records</div>"
          f"<div class=tile><b>{tried:,}</b>keys tried in {len(fams)} search families</div>"
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b>tasks done</div></div>",
-         "<h2>Book map: what has been solved and tried, page by page</h2>",
+         "<h2>Book map: what has been solved and tried, page by page</h2><p class=muted>Pages and segments are numbered by the "
+         "page and segment marks of the pinned transcription (72 pages, 18 segments), not by the community's page numbers.</p>",
          "<div class=legend>"
          f"<span><span class=sw style='background:{STATUS['good']}'></span>✓ solved</span>"
          f"<span><span class=sw style='background:{STATUS['warning']}'></span>! lead (significant, not yet a solution)</span>"
          "<span><span class=sw style='background:var(--empty)'></span>nothing tried</span>"
-         f"<span><span class=sw style='background:{SEQ[1]}'></span><span class=sw style='background:{SEQ[3]}'></span><span class=sw style='background:{SEQ[6]}'></span>verified searches and measurements touching the page (light to dark = few to many)</span>"
+         f"<span><span class=sw style='background:{SEQ[1]}'></span><span class=sw style='background:{SEQ[3]}'></span><span class=sw style='background:{SEQ[6]}'></span>work touching the page: keys tried in verified searches + measurements, log scale (light to dark = little to much). A page split between two segments collects the work on both.</span>"
          "</div>", book_map(st), "<p class=muted>Hover a page for what touched it; click to jump to its segment.</p>",
          "<h2>Tasks and how they depend on each other</h2><p class=muted>Tasks are listed in dependency order, so every "
          "dependency sits above the diagonal: a blue mark in row <i>i</i>, column <i>j</i> means task <i>j</i> builds on task <i>i</i>. "

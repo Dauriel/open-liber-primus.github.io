@@ -49,6 +49,15 @@ class MustFail(unittest.TestCase):
         out = T.apply(steps, C.runes[a:a + n], list(range(a, a + n)))
         r = {"id": "x", "kind": "solution", "region": {"span": [a, a + n]}, "author": "x", "recipe": steps, "output_sha256": R.output_hash(out)}
         res = R.check(r); self.assertEqual(res["status"], "rejected"); self.assertIn("not significant", res["reason"])
+    def test_free_key_cannot_hide_in_a_one_member_search(self):
+        a = C.seg_start[9]; n = 300
+        tgt = (from_latin("it is the duty of every pilgrim to know himself and to seek the truth within") * 9)[:n]
+        steps = [{"op": "vigenere", "key": [(C.runes[a + i] - tgt[i]) % 29 for i in range(n)]}]
+        sc = round(S.score(T.apply(steps, C.runes[a:a + n], list(range(a, a + n)))), 6)
+        r = {"id": "x", "kind": "search", "region": {"span": [a, a + n]}, "author": "x", "family": {"steps": steps, "vars": {}},
+             "size": 1, "best": {"index": 0, "score": sc}, "outcome": "lead"}
+        self.rejected(r)
+        r["outcome"] = "dead_end"; self.assertEqual(R.check(r)["status"], "verified")   # honest label passes
     def test_search_lies_are_caught(self):
         r = rec("records/searches/seg07-shift-family.json")
         self.assertEqual(R.check(r)["status"], "verified")

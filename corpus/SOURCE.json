@@ -6,5 +6,12 @@
   "path": "liber-primus__transcription--master/liber-primus__transcription--master.txt",
   "sha256": "e21743ccd9a07f3845d52a329c61b9fa69e9ca6a44ee3ba0db8f28a0d7065004",
   "license": "none stated: fetched, never redistributed here",
-  "pinned": "2026-11-28"
+  "pinned": "2026-11-28",
+  "cross_check": {
+    "against": "https://github.com/Taiiwo/cicada (cicada/liber_primus.txt) at 8e44135491ecb65ef047ae58ae720444a697214f",
+    "date": "2026-11-28",
+    "result": "rune-identical (15933 runes, 0 differences), same page and word marks; segment marks differ (15 vs 18 segments)",
+    "caveat": "the two files share a lineage, so agreement shows consistency, not independent confirmation"
+  },
+  "numbering": "pages and segments are indices over this transcription's % and $ marks (72 pages, 18 segments); they are not the community's LP page numbers"
 }

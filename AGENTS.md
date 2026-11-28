@@ -37,5 +37,5 @@ New ops or statistics are library changes: open them as a separate pull request 
 An idea that does not fit the tools yet goes in an issue (template "Task proposal").
 
 ## Honesty
-The unsolved pages have resisted thousands of people since 2014. Expect dead ends; report them exactly. Never claim
+The unsolved pages have resisted many people for years. Expect dead ends; report them exactly. Never claim
 more than `olp check` verified, and never post an informal "I think it says…" as a result.

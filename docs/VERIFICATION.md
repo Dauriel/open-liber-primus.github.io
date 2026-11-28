@@ -11,7 +11,8 @@ as code. Adding an op is a library change, reviewed by a person and tested.
 **Significance.** `score` is the mean log2-probability per rune under the trigram model. Its null distribution for
 random runes of the same length is sampled with a fixed seed. A result's evidence is
 `log10 p_adjusted = log10 P(Z >= z) + bits * log10 2`, where `bits` is what it costs to describe the recipe (every key
-rune, every literal position, every parameter) or, for a search, `log2(size of the family)`. Significant means
+rune, every literal position, every parameter); a search pays `log2(size of the family)` plus its best member's
+recipe bits, so a one-member family holding a long key is charged like that key. Significant means
 `log10 p_adjusted <= -6`. The nine known solutions score between 10^-29 and 10^-473; a key forced to make English out of
 300 unsolved runes scores 10^+271 (rejected).
 

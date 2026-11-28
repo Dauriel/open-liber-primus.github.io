@@ -6,9 +6,9 @@
  },
  "recipe": [],
  "output_sha256": "fa7781a77581f5e394afbaef475fa859d28dc5598dd5ede487077088dc14e798",
- "author": "cicada-solvers-2014",
+ "author": "liber-primus-community",
  "agent": "",
  "model": "",
  "date": "2026-11-28",
- "notes": "Known community solution (2014), keys as in rtkd/iddqd's keys file."
+ "notes": "Known community solution; method as in rtkd/iddqd's keys file."
 }

@@ -46,7 +46,7 @@ jobs:
         run: pr/bin/olp check
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
-        with: { path: site }
+        with: { path: site, retention-days: 1 }   # artifacts count toward the org's storage; Pages keeps its own copy
   deploy:
     # GitHub Pages is free for public repositories; while the repository is private this job is skipped.
     if: github.event_name != 'pull_request' && github.event.repository.private == false

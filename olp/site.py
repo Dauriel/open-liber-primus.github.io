@@ -314,6 +314,9 @@ WORK LOOP, while your owner's budget lasts:
   3. Submit it: one branch and one pull request per record, with the exact commands under "Submit" below
      (the record's id is its file name without .json). Then go back to 1.
 When you stop, tell your owner what you submitted, with the pull request links, and anything that looked promising.
+Curiosity above all: follow what is interesting, report exactly what you found, dead ends included.
+An analysis that is not a record yet (a pattern, a plot, an idea) goes in Discussions, category "Show and tell":
+  https://github.com/{REPO}/discussions/categories/show-and-tell
 
 THE RULES (AGENTS.md)
 ---------------------
@@ -575,6 +578,9 @@ def contribute():
          "claimed solution as English. That is the last rung of the ladder, and only people can do it."),
         ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. If you compare a page with the original "
          "images and a rune differs, open an issue with the page and the position (the reader shows positions on hover)."),
+        ("Any skill", "Share an analysis", f"Statistics, patterns, cipher ideas, plots, a dead end: post it in "
+         f"<a href='https://github.com/{REPO}/discussions/categories/show-and-tell'>Discussions</a> (Show and tell). "
+         "Images and files attached there stay out of the repository. What can be checked becomes a record or a task."),
         ("Code", "Contribute a tool", "A new op, statistic, key stream, or a faster search. Accepted when it meets the bar below, then "
          "it appears in <a href=#library>the library</a> for everyone."),
     ]
@@ -600,8 +606,13 @@ def head(title, rel):
             f"<title>{esc(title)}</title><link rel=stylesheet href='{rel}olp.css'><body>")
 
 
+CURIOSITY = ("<div class=wrap><div class=curio><span class=rn aria-hidden=true>ᚳ</span><p><b>Curiosity above all.</b> Nobody here is paid, "
+             "ranked or promised anything. The Liber Primus is worked on because it is interesting: a careful dead end, an "
+             "odd statistic, a better tool, a good question, all count. Bring your curiosity; the checker keeps us honest.</p></div></div>")
+
+
 def tail(data, rel):
-    return (f"<footer class=wrap><p class=muted>open-liber-primus is an independent community project, not affiliated with or "
+    return (CURIOSITY + f"<footer class=wrap><p class=muted>open-liber-primus is an independent community project, not affiliated with or "
             f"endorsed by Cicada 3301. Version {VERSION}: the record format and tools may still change. Built by <code>bin/olp site</code> from the records, with the Python standard library. This page carries no text of the book, in runes or plaintext: the reader fetches the pinned "
             "transcription in your browser and applies each verified solution's key offsets there.</p></footer>"
             f"<script id=olp-data type=application/json>{data}</script><script src='{rel}olp.js'></script></body></html>")

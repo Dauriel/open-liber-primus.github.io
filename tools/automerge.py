@@ -55,6 +55,7 @@ def judge(pr, tasks, existing):
     if reasons: return False, reasons, False
     seen = set(existing); by_id = {t["id"]: t for t in tasks}
     for path, stem in entries:
+        if int(sh("git", "cat-file", "-s", f"{sha}:{path}")) > 64 * 1024: reasons.append(f"`{stem}` is larger than 64 KB"); continue
         try: reasons += record_reasons(json.loads(sh("git", "show", f"{sha}:{path}")), stem, author, seen, by_id)
         except (ValueError, KeyError, TypeError, AttributeError) as e: reasons.append(f"`{stem}`: malformed ({type(e).__name__})")
     return not reasons, reasons, False

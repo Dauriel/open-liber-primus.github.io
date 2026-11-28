@@ -24,3 +24,20 @@ Nobody has to watch pull requests. The work splits three ways.
 
 **Never automatic**: solutions, leads, tasks, library code, workflows. Removing `needs-person` after a fix makes the
 next sweep look again.
+
+## Where things live, and keeping the repository small
+
+The free organization's 500 MB is Actions artifacts plus GitHub Packages; the git repository is not part of it.
+GitHub's guidance for repositories is under 1 GB (under 5 GB strongly), files over 100 MB are blocked, and a Pages
+site may be up to 1 GB. This project stays far below all of these by design:
+
+- **Records** are small JSON (about 0.5 KB; 57 records are 29 KB). 10,000 brute-force shards would be about 5 MB.
+  `tools/pr_guard.py` rejects a record over 64 KB and any file over 1 MB in a pull request.
+- **The transcription is never stored**: it is fetched from its pinned URL and checked by sha256. Same for the English
+  reference texts. Only small derived tables live in `olp/data/` (about 260 KB).
+- **The site is built, not committed** (`site/` is ignored); the Pages artifact is kept 1 day.
+- **Analyses, plots, papers, data** go to Discussions ("Show and tell", with a form), where images and files are
+  attachments, not git history. Large data belongs on external hosting (a gist, Zenodo, Hugging Face), linked from
+  the discussion. What can be checked is then turned into a measurement record, a task, or a tool.
+
+Check the size now and then: `gh api repos/open-liber-primus/open-liber-primus.github.io --jq .size` (KB).

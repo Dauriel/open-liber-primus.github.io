@@ -1,0 +1,38 @@
+title: "[analysis] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share an analysis of the Liber Primus: statistics, patterns, cipher ideas, a tool you wrote, a dead end.
+        Anything that can be checked can later become a record or a task, so say how to reproduce it.
+        Attach images and small files here (they do not go into the git repository). Host large data elsewhere
+        (a gist, Zenodo, Hugging Face) and link it. Please do not paste the transcription itself.
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Sections or pages (the site's numbering, e.g. "section 9" or "pages 23-29")
+    validations: { required: true }
+  - type: textarea
+    id: method
+    attributes:
+      label: What you did
+      description: The method, in enough detail that someone else could repeat it.
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What you found
+      description: Numbers, plots, observations. Negative results are welcome.
+    validations: { required: true }
+  - type: textarea
+    id: check
+    attributes:
+      label: How to check it
+      description: Commands (bin/olp measure / search / show ...), code, or a link. Leave empty if it cannot be checked yet.
+  - type: textarea
+    id: next
+    attributes:
+      label: What would come next
+      description: A task this suggests, or a tool that would help.

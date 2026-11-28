@@ -3,7 +3,9 @@
 - every added record must name the PR author as its author (credit follows the PR, nothing else);
 - an added record may not repeat the proof id of an existing record (the same claim twice);
 - a PR that changes the library (olp/, tests/, corpus/, tools/, .github/) is flagged for human review: its
-  record checks ran with the PR's own code, so they prove nothing until a person has read that code."""
+  record checks ran with the PR's own code, so they prove nothing until a person has read that code;
+- size: an added record is at most 64 KB and no file in a PR may exceed 1 MB (the repository stays small; images
+  and data belong in Discussions or external hosting, see docs/MAINTAINING.md)."""
 import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 from olp.records import proof_id
@@ -11,8 +13,12 @@ base, author = sys.argv[1], sys.argv[2]
 PR = os.environ.get("PR_DIR", ".")        # the pull request checkout (this script runs from the trusted base)
 diff = subprocess.run(["git", "-C", PR, "diff", "--name-status", f"{base}...HEAD"], capture_output=True, text=True, check=True).stdout
 bad, added, lib = [], [], []
+MAX_RECORD, MAX_FILE = 64 * 1024, 1024 * 1024
 for line in diff.splitlines():
     st, path = line.split("\t")[0], line.split("\t")[-1]
+    full = os.path.join(PR, path)
+    if st != "D" and os.path.isfile(full) and os.path.getsize(full) > (MAX_RECORD if path.startswith("records/") else MAX_FILE):
+        bad.append(f"{path}: {os.path.getsize(full):,} bytes is too large (records: 64 KB, other files: 1 MB)")
     if path.startswith("records/"):
         if st != "A": bad.append(f"{path}: records are append-only ({st})")
         elif not re.fullmatch(r"records/(solutions|searches|measurements)/[A-Za-z0-9][A-Za-z0-9._-]*\.json", path):

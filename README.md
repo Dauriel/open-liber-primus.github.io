@@ -47,3 +47,7 @@ contribute, including the bar a new tool must meet (issue template "Tool proposa
 
 Seeded with the nine sections solved by the community (re-derived here from the pinned ciphertext) and a baseline sweep of
 simple ciphers and statistics over the unsolved sections.
+
+---
+**Curiosity above all.** Nobody here is paid, ranked or promised anything. The Liber Primus is worked on because it is
+interesting: a careful dead end, an odd statistic, a better tool, a good question, all count.

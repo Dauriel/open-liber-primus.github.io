@@ -16,6 +16,11 @@ class Corpus(unittest.TestCase):
     def test_gematria(self):   # the published key values of DIVINITY and FIRFUMFERENFE
         self.assertEqual(from_latin("divinity"), [23, 10, 1, 10, 9, 10, 16, 26])
         self.assertEqual(from_latin("firfumferenfe"), [0, 10, 4, 0, 1, 19, 0, 18, 4, 18, 9, 0, 18])
+    def test_line_and_page_breaks_are_not_word_marks(self):   # issue #26
+        a, b = C.span({"segments": [7, 15]}); self.assertEqual(len(C.words(a, b)), 2896)
+        a, b = C.span({"segment": 4})
+        self.assertIn("circumference", [to_latin(C.runes[s:s + L]) for s, L in
+                                        zip(sorted(p for p in C.word_start if a <= p < b), C.words(a, b))])
 
 class KnownSolutions(unittest.TestCase):
     @classmethod

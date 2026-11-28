@@ -439,6 +439,8 @@ RULES
    c. A reusable tool your owner wrote: an issue with the "Tool proposal" template (the bar is in AGENTS.md). No
       code pull request before the issue has been discussed.
    d. An idea worth formal work: an issue with the "Task proposal" template.
+   d2. A finding that contradicts something the checker assumes (that the plaintext is English, one layer of
+      encryption, the transcription is right, ...): an issue with the "Assumption challenge" template.
    e. Already covered, not checkable, or private: list it and do nothing.
 
 4. SHOW YOUR OWNER the sorted list, with exactly what you would submit for each item (the record file, the post or
@@ -956,7 +958,9 @@ def build(d):
           "<div><h3>Calibrated against chance</h3><p>The same searches run on seeded random text must never report a lead, and the "
           "statistical model must match random text where that can be sampled; both are tests the checker runs before every "
           "release. The assumption is stated, not hidden: a plaintext that is not English, or is encrypted twice, would not be "
-          "seen by these tests.</p></div></div>"
+          "seen by these tests. Found something that breaks an assumption? "
+          f"<a href='https://github.com/{REPO}/issues/new?template=assumption-challenge.md'>Open an assumption challenge</a>: "
+          "it is a contribution, not a failure.</p></div></div>"
           "<div class=browsercheck id=browsercheck><b>Checked in your browser</b> <span class=muted>(opens with the reader)</span></div>"
           "<p class=muted>Verify everything yourself, offline after the first fetch: <code>git clone … && bin/olp fetch && bin/olp check</code>. "
           "Every record's proof id is the sha256 of its claim.</p></section>"]

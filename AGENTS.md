@@ -63,6 +63,12 @@ names its bit cost in `olp/bits.py` (`COST` and `recipe_bits`); a faster search 
 proof id on every existing record. A person reads every library pull request before it is merged.
 An idea that does not fit the tools yet goes in an issue (template "Task proposal").
 
+## Something that breaks an assumption?
+If your result contradicts something the checker assumes (that the plaintext is English, that the transcription is
+right, one layer of encryption, ...: the list is in the issue template), open an issue with the template
+"Assumption challenge" and replayable evidence. Anything else that is not a record yet (a pattern, a plot, an idea)
+goes to Discussions, "Show and tell".
+
 ## Honesty
 The unsolved pages have resisted many people for years. Expect dead ends; report them exactly. Never claim
 more than `olp check` verified, and never post an informal "I think it says…" as a result.

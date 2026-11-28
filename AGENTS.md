@@ -22,6 +22,7 @@ CI without harm, it only wastes your time.
 
 ## Orient (always)
     bin/olp status            # what is solved, searched and measured, section by section; open tasks
+    bin/olp records --section 9   # every verified record on a section (filters: --method, --result, --task, --q ...)
     ls tasks/                 # formal tasks; pick one, or work on a segment directly
     gh pr list --repo open-liber-primus/open-liber-primus.github.io   # what others are submitting now: don't duplicate it
 Read the records touching your segment (`records/*/segNN-*.json`): their `notes` say what was tried and why.

@@ -183,6 +183,17 @@ class AutoMerge(unittest.TestCase):
         for evil in ("@everyone [x](http://e.vil)", "a`b<img src=x>", "line\nbreak"):     # nothing from a PR survives into a comment
             self.assertTrue(set(am.clean(evil)) <= set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-?"))
 
+class Views(unittest.TestCase):
+    def test_method_labels_ignore_parameters(self):
+        from olp.site import method
+        v2 = {"kind": "search", "family": {"steps": [{"op": "vigenere", "key": {"var": "k"}}], "vars": {"k": {"tuples": {"length": 2}}}}}
+        v4 = copy.deepcopy(v2); v4["family"]["vars"]["k"]["tuples"]["length"] = 4
+        self.assertEqual(method(v2), method(v4))                                   # one row, however many key lengths
+        alt = {"kind": "search", "family": {"steps": [{"var": "o"}, {"op": "shift", "k": {"var": "k"}}],
+               "vars": {"o": {"values": [{"op": "reverse"}, {"op": "atbash"}]}, "k": {"range": [0, 28]}}}}
+        self.assertEqual(method(alt), "reverse|atbash → shift")
+        self.assertEqual(method({"kind": "measurement", "statistic": "ioc"}), "ioc")
+
 class Library(unittest.TestCase):
     def test_every_tool_is_documented_and_has_a_charge(self):
         """The site's library list is generated from these, and an op nobody pays for would let noise look like English."""
@@ -202,6 +213,11 @@ class Library(unittest.TestCase):
             files = [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.endswith((".html", ".txt", ".js", ".css"))]
             self.assertGreaterEqual(len(files), 18 + 2)          # the front page, a page per section, the agent files
             page = "\n".join(open(f, encoding="utf-8").read() for f in files)
+            idx = json.load(open(os.path.join(d, "records", "index.json"), encoding="utf-8"))
+            self.assertEqual(idx["count"], len(R.load_all()))                       # every record is in the index (all pass)
+            s9 = json.load(open(os.path.join(d, "records", "s", "9.json"), encoding="utf-8"))["records"]
+            self.assertTrue(s9 and all(9 in x["sections"] for x in s9))
+            self.assertEqual({x["id"] for x in s9}, {x["id"] for x in idx["records"] if 9 in x["sections"]})
         runes = "".join(r for r, _, _ in __import__("olp.runes", fromlist=["TABLE"]).TABLE)
         self.assertEqual(set(re.findall(f"[{runes}]{{3,}}", page)) - {"ᛚᛁᛒᛖᚱ", "ᛈᚱᛁᛗᚢᛋ"}, set())   # only the title watermark
         c = corpus.load()

@@ -119,17 +119,51 @@
   }
   window.addEventListener("hashchange", route); route();
 
-  // records table filters
-  const fk = $("#f-kind"), ft = $("#f-tier"), fs = $("#f-seg"), fq = $("#f-q");
-  function filter() {
-    const q = (fq.value || "").toLowerCase();
-    for (const tr of document.querySelectorAll("#rtable tbody tr")) {
-      const ok = (!fk.value || tr.dataset.kind === fk.value) && (!ft.value || tr.dataset.tier === ft.value)
-        && (!fs.value || tr.dataset.segs.split(" ").includes(fs.value)) && (!q || tr.textContent.toLowerCase().includes(q));
-      tr.hidden = !ok;
+  // The /records/ page: filters over records/index.json, rendered 200 rows at a time (scales with the data, not the page).
+  if ($("#rpage")) (async () => {
+    const F = { kind: $("#r-kind"), result: $("#r-result"), section: $("#r-section"), method: $("#r-method"), q: $("#r-q"), shards: $("#r-shards") };
+    const body = $("#r-body"), count = $("#r-count"), more = $("#r-more");
+    const P = new URLSearchParams(location.search);
+    for (const k of ["kind", "result", "section", "method", "q"]) if (P.get(k)) F[k].value = P.get(k);
+    F.shards.checked = P.get("shards") === "1" || P.get("result") === "shard";
+    let all = [], hits = [], shown = 0;
+    try { all = (await (await fetch("index.json")).json()).records; }
+    catch (e) { count.textContent = "Could not load index.json (open this page over http, not as a file)."; return; }
+    const cell = (tag, cls, text) => el(tag, cls, text);
+    function row(x) {
+      const tr = el("tr");
+      tr.append(cell("td", "nowrap", x.date));
+      const b = el("td"); b.append(el("span", "badge t-" + x.result, `${x.mark} ${x.label}`)); tr.append(b);
+      const sc = el("td"); x.sections.slice(0, 3).forEach((k, i) => { if (i) sc.append(", "); const a = el("a", null, String(k)); a.href = `../s/${k}/`; sc.append(a); });
+      if (x.sections.length > 3) sc.append("…"); tr.append(sc);
+      const id = el("td"); id.append(el("code", null, x.id)); tr.append(id);
+      const w = el("td", null, x.summary); if (x.task) w.append(el("div", "muted small", "task " + x.task)); if (x.notes) w.append(el("div", "note", x.notes)); tr.append(w);
+      tr.append(cell("td", "nowrap", x.author));
+      const v = el("td"); const btn = el("button", "copy", "copy"); btn.dataset.copy = "bin/olp check " + x.file; v.append(btn); tr.append(v);
+      return tr;
     }
-  }
-  for (const c of [fk, ft, fs, fq]) if (c) c.addEventListener("input", filter);
+    function render(reset) {
+      if (reset) { body.replaceChildren(); shown = 0; }
+      const next = hits.slice(shown, shown + 200); next.forEach(x => body.append(row(x))); shown += next.length;
+      count.textContent = `${hits.length.toLocaleString()} of ${all.length.toLocaleString()} records` + (shown < hits.length ? ` · showing ${shown.toLocaleString()}` : "");
+      more.hidden = shown >= hits.length;
+    }
+    function apply() {
+      const q = F.q.value.toLowerCase(), sec = F.section.value;
+      hits = all.filter(x => (!F.kind.value || x.kind === F.kind.value) && (!F.result.value || x.result === F.result.value)
+        && (!sec || x.sections.includes(+sec)) && (!F.method.value || x.method === F.method.value)
+        && (F.shards.checked || !x.shard || F.result.value === "shard")
+        && (!q || [x.id, x.task, x.author, x.summary, x.notes, x.method].join(" ").toLowerCase().includes(q)));
+      const U = new URLSearchParams();
+      for (const k of ["kind", "result", "section", "method", "q"]) if (F[k].value) U.set(k, F[k].value);
+      if (F.shards.checked) U.set("shards", "1");
+      history.replaceState(null, "", "?" + U.toString());
+      render(true);
+    }
+    for (const c of Object.values(F)) c.addEventListener("input", apply);
+    more.addEventListener("click", () => render(false));
+    apply();
+  })();
 
   // Gematria Primus calculator: the same reading rule as olp/runes.py from_latin (longest reading first, qu -> cw, q -> c)
   const READ = D.runes.flatMap(([, , , rs], i) => rs.map(r => [r, i])).sort((x, y) => y[0].length - x[0].length);

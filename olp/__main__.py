@@ -13,6 +13,9 @@
   check [--quick] [FILES...]    verify records (default: all of records/); exit 1 if any is rejected
                                 (--quick: don't replay every member of each search)
   status                        what has been done, by section and page
+  records [--section K] [--kind K] [--result R] [--method M] [--task T] [--author A] [--q TEXT] [--shards] [--json]
+                                list verified records, filtered (the same index as the site's /records/ page);
+                                shards are left out unless --shards or --result shard
   site [DIR]                    build the static site (default: site/)
 REGION is JSON: '{"segment": 9}', '{"page": 30}', '{"pages": [30, 32]}', '{"span": [6409, 6600]}'."""
 import datetime, json, math, os, random, sys
@@ -166,6 +169,18 @@ def main(argv):
             if quick and res["status"] != "rejected" and r.get("kind") == "search": res["status"] = "quick-ok"
             print(f"{res['status'].upper():13} {R.proof_id(r)[:16]}  {r['_file']}  {res.get('reason', '')}")
         print(f"{len(recs) - bad}/{len(recs)} records pass"); return 1 if bad else 0
+    if cmd == "records":
+        from .site import state, record_index
+        f = {k: (opt(args, "--" + k) or [None])[0] for k in ("section", "kind", "result", "method", "task", "author", "q")}
+        as_json = "--json" in args; shards = "--shards" in args or f["result"] == "shard"
+        rows = [x for x in record_index(state())
+                if (f["section"] is None or int(f["section"]) in x["sections"]) and all(f[k] in (None, x[k]) for k in ("kind", "result", "method", "task", "author"))
+                and (shards or not x["shard"]) and (f["q"] is None or f["q"].lower() in " ".join(str(x[k]) for k in ("id", "task", "summary", "notes", "method")).lower())]
+        if as_json: print(json.dumps(rows, ensure_ascii=False, indent=1))
+        else:
+            for x in rows: print(f"{x['label']:17} {x['id']:40} {x['summary'][:90]}")
+            print(f"{len(rows)} records")
+        return 0
     if cmd == "status":
         from .site import status_text; print(status_text()); return 0
     if cmd == "site":

@@ -112,6 +112,7 @@ def state():
                       "lead": bool(seg["lead"]), "n": work, "records": touch})
     st = {"corpus": c, "records": recs, "ok": ok, "tasks": tasks, "segs": segs, "pages": pages, "cells": {}}
     st["tried_svg"] = tried_matrix(st)          # also counts the cells by result
+    st["tried_grouped_svg"] = tried_grouped(st)
     return st
 
 
@@ -132,6 +133,37 @@ def fam_summary(fam, short=False):
             else: ps.append(f"{k}={v}")
         return s["op"] + (f"({', '.join(ps)})" if ps else "")
     return " → ".join(step(s) for s in fam["steps"])
+
+
+def method(r):
+    """A short, stable label for HOW a record works, without its parameters: the ops of a search family or recipe
+    (alternatives joined by |), or the statistic. Views group by it, so they grow with new kinds of method only."""
+    if r.get("kind") == "measurement": return r.get("statistic", "?")
+    steps = r["family"]["steps"] if r.get("kind") == "search" else r.get("recipe", [])
+    fam = r.get("family", {"vars": {}})
+    def op(x):
+        if isinstance(x, dict) and set(x) == {"var"}:
+            d = fam["vars"].get(x["var"], {}); return "|".join(v.get("op", "?") for v in d.get("values", [])) or "?"
+        return x.get("op", "?")
+    return " → ".join(op(x) for x in steps) or "plain"
+
+
+def campaign_key(r):
+    """Shards of one brute force share this key (they are collapsed into one line in every summary)."""
+    return r.get("task") or f"{R.canon(r['family'])}{R.canon(r['region'])}"
+
+
+def record_index(st):
+    """Every passing record as one small dict: the data behind /records/, records/*.json and `olp records`."""
+    out = []
+    for r in sorted(st["ok"], key=lambda r: (r.get("date", ""), r["id"]), reverse=True):
+        a, b = r["_span"]
+        secs = [s["k"] for s in st["segs"] if a < s["span"][1] and s["span"][0] < b]
+        out.append({"id": r["id"], "kind": r["kind"], "result": r["_tier"][0], "mark": r["_tier"][1], "label": r["_tier"][2],
+                    "sections": secs, "method": method(r), "task": r.get("task", ""), "shard": "range" in r,
+                    "summary": summary(r), "notes": (r.get("notes") or "")[:400], "author": r.get("author", ""),
+                    "date": r.get("date", ""), "proof": R.proof_id(r)[:16], "file": r["_file"]})
+    return out
 
 
 def recipe_summary(steps):
@@ -237,6 +269,60 @@ def tried_matrix(st):
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if planned and not rs else ""
             out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
                        f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""}">{esc(mark)}</text></g>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def fam_cell(st, fam, s):
+    """One family on one segment: (state, covered fraction, records). state: lead|excluded|inconclusive|part|claimed|planned|none."""
+    rs = [r for r in st["ok"] if r["kind"] == "search" and r["region"] == {"segment": s["k"]} and R.canon(r["family"]) == R.canon(fam)]
+    t = {"region": {"segment": s["k"]}, "family": fam}
+    cv = TK.coverage(t, [(r, r["_res"]) for r in rs]); frac = cv["covered"] / F.size(fam)
+    if cv["leads"]: return "lead", frac, rs
+    if frac >= 1: return ("excluded" if all(r["_res"].get("excludes") for r in rs if r["id"] in cv["records"]) else "inconclusive"), frac, rs
+    if frac > 0: return "part", frac, rs
+    if cv["claimed"]: return "claimed", frac, rs
+    planned = any(tk["kind"] == "search" and tk["region"] == t["region"] and R.canon(tk["family"]) == R.canon(fam) for tk in st["tasks"])
+    return ("planned" if planned else "none"), frac, rs
+
+
+def tried_grouped(st):
+    """Rows: METHODS (the op sequence without parameters), so the picture grows only with new kinds of method.
+    A cell sums up every family of that method on that segment; hover lists them."""
+    unsolved = [s for s in st["segs"] if not s["solved"]]
+    fams = {}
+    for r in st["ok"]:
+        if r["kind"] == "search" and set(r["region"]) == {"segment"}: fams.setdefault(R.canon(r["family"]), r["family"])
+    for t in st["tasks"]:
+        if t["kind"] == "search" and set(t["region"]) == {"segment"}: fams.setdefault(R.canon(t["family"]), t["family"])
+    groups = {}
+    for f in fams.values(): groups.setdefault(method({"kind": "search", "family": f}), []).append(f)
+    rows = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    lab, cw, ch = 300, 80, 34; W = lab + cw * len(unsolved) + 4; H = 34 + ch * len(rows) + 4
+    out = [f'<svg class=tried viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="What has been tried: methods by unsolved section">']
+    for j, s in enumerate(unsolved):
+        out.append(f'<a href="s/{s["k"]}/"><text x="{lab + j * cw + cw / 2}" y="20" text-anchor="middle" class="ax lnk">seg {s["k"]}</text></a>')
+    for i, (m, fs) in enumerate(rows):
+        y = 34 + i * ch
+        out.append(f'<text x="{lab - 10}" y="{y + ch / 2 + 4}" text-anchor="end" class="ax">{esc(m)} <tspan class=muted>· {len(fs)} famil{"y" if len(fs) == 1 else "ies"}</tspan></text>')
+        for j, s in enumerate(unsolved):
+            x = lab + j * cw
+            cells = [(f, *fam_cell(st, f, s)) for f in sorted(fs, key=F.size)]
+            n = {k: sum(1 for c in cells if c[1] == k) for k in ("lead", "excluded", "inconclusive", "part", "claimed", "planned")}
+            best_part = max([c[2] for c in cells if c[1] == "part"] + [0])
+            if n["lead"]: fill, mark = STATUS["warning"], "!"
+            elif n["excluded"]: fill, mark = DONE, f"⊘{n['excluded']}" + (f" {100 * best_part:.0f}%" if best_part else "")
+            elif n["part"]: fill, mark = PART, f"{100 * best_part:.0f}%" if best_part >= 0.01 else "<1%"
+            elif n["inconclusive"]: fill, mark = "var(--open)", f"?{n['inconclusive']}"
+            elif n["claimed"]: fill, mark = "var(--empty)", "~"
+            else: fill, mark = "var(--empty)", ""
+            word = {"lead": "LEAD", "excluded": "excluded", "inconclusive": "inconclusive", "part": "partly covered",
+                    "claimed": "claimed (sampled)", "planned": "planned", "none": "not tried"}
+            tip = f"segment {s['k']} · {m}\n" + "\n".join(f"{fam_summary(f)}: {word[c]}" + (f" ({100 * fr:.1f}%)" if c == "part" else "") for f, c, fr, _ in cells)
+            dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if n["planned"] and fill == "var(--empty)" else ""
+            ink = " inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""
+            out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
+                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{ink}">{esc(mark)}</text></g>')
     out.append("</svg>")
     return "".join(out)
 
@@ -405,6 +491,40 @@ def task_status(t, st):
     return "ready", "READY"
 
 
+def records_table(rows, rel):
+    """A static table of record-index rows (the /records/ page renders the same columns in the browser)."""
+    H = ["<div class=scroll><table class=rtab><thead><tr><th>date</th><th>result</th><th>section</th><th>record</th><th>what</th>"
+         "<th>by</th><th>verify</th></tr></thead><tbody>"]
+    for x in rows:
+        sec = ", ".join(f"<a href='{rel}s/{k}/'>{k}</a>" for k in x["sections"][:3]) + ("…" if len(x["sections"]) > 3 else "")
+        H.append(f"<tr><td class=nowrap>{esc(x['date'])}</td><td><span class='badge t-{x['result']}'>{x['mark']} {esc(x['label'])}</span></td>"
+                 f"<td>{sec}</td><td><code>{esc(x['id'])}</code></td><td>{esc(x['summary'])}"
+                 + (f"<div class=note>{esc(x['notes'])}</div>" if x["notes"] else "")
+                 + f"</td><td class=nowrap>{esc(x['author'])}</td><td><button class=copy data-copy='bin/olp check {esc(x['file'])}'>copy</button></td></tr>")
+    return "".join(H) + "</tbody></table></div>"
+
+
+def records_page(st, idx):
+    methods = sorted({x["method"] for x in idx}); results = [("solved", "✓ solved"), ("lead", "! lead"), ("excluded", "⊘ excluded"),
+        ("inconclusive", "? inconclusive"), ("shard", "▣ shard done"), ("claimed", "~ claimed"), ("fact", "● fact")]
+    opt = lambda vals: "".join(f"<option value='{esc(v)}'>{esc(l)}</option>" for v, l in vals)
+    return ("<header class='hero sub'><div class=wrap><p class=eyebrow><a href='../'>open-liber-primus</a> · records</p>"
+            f"<h1>Every record</h1><p class=lede>{len(idx):,} verified records: solutions, searches (dead ends included), brute-force "
+            "shards and measurements. Filter them here, or fetch the same data: <a href='index.json'>index.json</a> (all) and "
+            "<code>s/&lt;section&gt;.json</code> (one section), or run <code>bin/olp records --help</code> in a clone.</p></div></header>"
+            "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../#book'>Sections</a><a href='../#tasks'>Tasks</a></div></nav>"
+            "<main class=wrap><section id=rpage><div class=filters>"
+            "<select id=r-kind><option value=''>all kinds</option><option>solution</option><option>search</option><option>measurement</option></select>"
+            f"<select id=r-result><option value=''>all results</option>{opt(results)}</select>"
+            f"<select id=r-section><option value=''>all sections</option>{opt([(str(x['k']), f'section {x[chr(107)]}') for x in st['segs']])}</select>"
+            f"<select id=r-method><option value=''>all methods</option>{opt([(m, m) for m in methods])}</select>"
+            "<input id=r-q placeholder='search id, task, author, notes…'>"
+            "<label class=chk><input type=checkbox id=r-shards> show brute-force shards</label></div>"
+            "<p id=r-count class='muted small'>Loading…</p><div class=scroll><table class=rtab><thead><tr><th>date</th><th>result</th>"
+            "<th>section</th><th>record</th><th>what</th><th>by</th><th>verify</th></tr></thead><tbody id=r-body></tbody></table></div>"
+            "<p><button id=r-more class=copy hidden>show more</button></p></section>")
+
+
 def section_prompt(k):
     return f"Read {SITE}/s/{k}/agent.txt and work on section {k} of the Liber Primus, following {SITE}/join.txt."
 
@@ -445,9 +565,23 @@ def section_txt(st, s):
              "WHAT IS KNOWN HERE (every line is a verified record; do not repeat these, extend them).",
              "[excluded] rules out keys of exactly that form, with no skipped runes. Keys that leave some runes unencrypted",
              "and skip them (as the solved sections 1 and 5 do with F) are a larger space and still open.", ""]
-    for r in sorted(s["records"], key=lambda r: r["id"]):
-        lines.append(f"  [{r['_tier'][2]}] {r['id']}: {summary(r)}")
+    by = {}
+    for r in s["records"]: by.setdefault(method(r), []).append(r)
+    for m in sorted(by):                    # grouped by method, shards collapsed: stays short however much is added
+        rs = by[m]; lines.append(f"  {m}:")
+        camp = {}
+        for r in rs:
+            if "range" in r: camp.setdefault(campaign_key(r), []).append(r)
+        for key, cr in camp.items():
+            t = next((t for t in st["tasks"] if t["id"] == key), None); cp = (t or {}).get("_campaign")
+            lines.append(f"    [brute force] {key}: {len(cr)} shards verified" + (f", {100 * cp['covered'] / cp['size']:.1f}% of {cp['size']:,} keys" if cp else ""))
+        rest = [r for r in rs if "range" not in r]
+        rank = {"solved": 0, "lead": 1, "excluded": 2, "inconclusive": 3, "claimed": 4, "fact": 5}
+        rest.sort(key=lambda r: (rank.get(r["_tier"][0], 9), r["id"]))
+        for r in rest[:12]: lines.append(f"    [{r['_tier'][2]}] {r['id']}: {summary(r)}")
+        if len(rest) > 12: lines.append(f"    ... and {len(rest) - 12} more {m} records")
     if not s["records"]: lines.append("  nothing yet")
+    lines.append(f"  Full list, as JSON: {SITE}/records/s/{k}.json   (or in a clone: bin/olp records --section {k})")
     ts = seg_tasks(st, s); ready = [t for t in ts if task_status(t, st)[0] == "ready"]
     lines.append("\nTASKS ON THIS SECTION:")
     for t in ts: lines.append(f"  {t['id']}: {t['title']}  [{task_status(t, st)[1]}]")
@@ -494,17 +628,33 @@ def section_page(st, s):
     H.append("<section id=read><h2>Read it</h2><p class=muted>Your browser fetches the pinned transcription from GitHub and checks "
              "its sha256 before showing a rune" + (" and the plaintext of the verified solution" if s["solved"] else "") + ".</p><div class=ptabs>"
              + "".join(f"<a class=pg href='#page-{i}'>page {i}</a>" for i in pg) + "</div><div id=reader class='reader wide'></div></section>")
-    H.append("<section id=tried><h2>What has been tried here</h2><p class=muted>Every record touching this section, newest first. "
-             "Each is verified by <code>bin/olp check</code>; notes are the contributor's own words.</p>")
-    if s["records"]:
+    H.append("<section id=tried><h2>What has been tried here</h2><p class=muted>Every record touching this section: solutions and "
+             "leads first, brute-force shards as one line per campaign. Each is verified by <code>bin/olp check</code>; notes are the "
+             "contributor's own words.</p>")
+    shards, plain = {}, []
+    for r in s["records"]:
+        if "range" in r: shards.setdefault(campaign_key(r), []).append(r)
+        else: plain.append(r)
+    for key, rs in shards.items():
+        t = next((t for t in st["tasks"] if t["id"] == key), None); cp = (t or {}).get("_campaign")
+        H.append(f"<p class=campline><span class='badge t-shard'>▣ brute force</span> <b>{esc(t['title'] if t else fam_summary(rs[0]['family']))}</b>: "
+                 f"{len(rs)} shard{'s' if len(rs) != 1 else ''} verified" + (f", {100 * cp['covered'] / cp['size']:.1f}% of {cp['size']:,} keys covered" if cp else "")
+                 + f" · <a href='../../records/?section={k}&shards=1&q={esc(key)}'>list them</a> · <a href='../../#brute'>take a shard</a></p>")
+    rank = {"solved": 0, "lead": 1, "excluded": 2, "inconclusive": 3, "claimed": 4, "fact": 5}
+    plain.sort(key=lambda r: (rank.get(r["_tier"][0], 9), r.get("date", "")), reverse=False)
+    CAP = 40
+    if plain:
         H.append("<div class=scroll><table><thead><tr><th>result</th><th>record</th><th>what</th><th>by</th><th>verify</th></tr></thead><tbody>")
-        for r in sorted(s["records"], key=lambda r: (r.get("date", ""), r["id"]), reverse=True):
+        for r in plain[:CAP]:
             H.append(f"<tr><td>{badge(r)}</td><td><code>{esc(r['id'])}</code></td><td>{esc(summary(r))}"
                      + (f"<div class=note>{esc(r['notes'])}</div>" if r.get("notes") else "")
                      + f"</td><td class=nowrap>{esc(r.get('author', ''))}<div class='muted small'>{esc(r.get('date', ''))}</div></td>"
                      f"<td><button class=copy data-copy='bin/olp check {esc(r['_file'])}'>copy</button></td></tr>")
         H.append("</tbody></table></div>")
-    else: H.append("<p>Nothing yet. The first measurement here would be a contribution.</p>")
+    if not s["records"]: H.append("<p>Nothing yet. The first measurement here would be a contribution.</p>")
+    H.append(f"<p class='muted small'>{'Showing ' + str(CAP) + ' of ' + str(len(plain)) + '. ' if len(plain) > CAP else ''}"
+             f"<a href='../../records/?section={k}'>Every record on this section, filterable →</a> · for agents: "
+             f"<a href='../../records/s/{k}.json'>records/s/{k}.json</a></p>")
     H.append("</section><section id=tasks><h2>Tasks on this section</h2><div class=cards>")
     for t in ts:
         st_k, st_w = task_status(t, st)
@@ -714,15 +864,19 @@ def build(d):
          "verified work on the page (keys tried + measurements, log scale)</span></div>",
          "<div class=bookgrid><div>", book_map(st), "</div><div>", section_list(st), "</div></div></section>",
          # --- tried
-         "<section id=tried><h2>What has been tried</h2><p class=muted>Each row is a family of keys, each column an unsolved "
-         "section. A cell says how much of that family is covered by verified searches there, and what the result means.</p>"
+         "<section id=tried><h2>What has been tried</h2><p class=muted>Each row is a method, each column an unsolved section "
+         "(click one for its page). A cell says what verified searches of that method found there.</p>"
          "<div class=legend>"
          f"<span><i class=sw style='background:{DONE}'></i>⊘ excluded: every key of exactly this form tried, and the search was strong enough to see English</span>"
          "<span><i class=sw style='background:var(--open)'></i>? inconclusive: every key tried, but the section is too short to tell</span>"
          f"<span><i class=sw style='background:{PART}'></i>% partly covered (brute force in progress)</span>"
          "<span><i class='sw dash'></i>planned: a task exists</span>"
          f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span></div>",
-         "<div class=scroll>", st["tried_svg"], "</div></section>",
+         "<div class=scroll>", st["tried_grouped_svg"], "</div>"
+         "<p class='muted small'>A row is a method (the operations, whatever their keys); a cell sums up every family of that method "
+         "on that section: ⊘<i>n</i> = <i>n</i> families excluded, <i>p</i>% = how much of a family still in progress is done, "
+         "?<i>n</i> = inconclusive. Hover a cell for each family.</p>"
+         "<details><summary>Every family, one row each</summary><div class=scroll>", st["tried_svg"], "</div></details></section>",
          # --- brute force
          "<section id=brute><h2>Brute force, in shards anyone can take</h2><p class=muted>A large key space is split into shards. "
          "Each shard is one record: run it, open a pull request, and CI replays every key in it before it counts. Shards are "
@@ -802,23 +956,12 @@ def build(d):
     H.append("</table></details>")
     H += ["<details><summary>Dependency matrix</summary><div class=scroll>", dep_matrix(st), "</div></details></section>"]
     # --- records
-    H.append("<section id=records><h2>Records</h2><p class=muted>Every contribution, newest first. Each is one JSON file in "
-             "<code>records/</code>; the proof id is the sha256 of its claim. Records are never edited, only added.</p>"
-             "<div class=filters><select id=f-kind><option value=''>all kinds</option><option>solution</option><option>search</option>"
-             "<option>measurement</option></select><select id=f-tier><option value=''>all results</option><option value=solved>✓ solved</option>"
-             "<option value=lead>! lead</option><option value=excluded>⊘ excluded</option><option value=shard>▣ shard done</option><option value=inconclusive>? inconclusive</option>"
-             "<option value=claimed>~ claimed</option><option value=fact>● fact</option></select><select id=f-seg><option value=''>all sections</option>"
-             + "".join(f"<option value={s['k']}>section {s['k']}</option>" for s in st["segs"]) +
-             "</select><input id=f-q placeholder='search id, author, method…'></div>"
-             "<div class='scroll tall'><table id=rtable><thead><tr><th>date</th><th>result</th><th>section</th><th>record</th><th>what</th><th>by</th><th>proof</th></tr></thead><tbody>")
-    for r in sorted(st["ok"], key=lambda r: (r.get("date", ""), r["id"]), reverse=True):
-        segs = [s["k"] for s in st["segs"] if r["_span"][0] < s["span"][1] and s["span"][0] < r["_span"][1]]
-        sl = f"{segs[0]}" if len(segs) == 1 else f"{segs[0]}–{segs[-1]}"
-        H.append(f"<tr data-kind={r['kind']} data-tier={r['_tier'][0]} data-segs='{' '.join(map(str, segs))}'><td>{esc(r.get('date', ''))}</td><td>{badge(r)}</td>"
-                 f"<td>{sl}</td><td><code>{esc(r['id'])}</code></td><td>{esc(summary(r))}"
-                 + (f"<div class=note>{esc(r['notes'])}</div>" if r.get("notes") else "")
-                 + f"</td><td>{esc(r.get('author', ''))}</td><td><code title='bin/olp check {esc(r['_file'])}'>{R.proof_id(r)[:12]}</code></td></tr>")
-    H.append("</tbody></table></div></section>")
+    idx = record_index(st)
+    H.append("<section id=records><h2>Records</h2><p class=muted>Every contribution is one JSON file in <code>records/</code>; the "
+             "proof id is the sha256 of its claim, and records are never edited, only added. The latest are below; "
+             f"<a href='records/'><b>all {len(idx):,} records, filterable →</b></a> · for agents and scripts: "
+             "<a href='records/index.json'>records/index.json</a>, <code>records/s/&lt;section&gt;.json</code>, "
+             "or <code>bin/olp records</code> in a clone.</p>" + records_table([x for x in idx if not x["shard"]][:15], "") + "</section>")
     H.append(library())
     # --- resources
     H.append("<section id=resources><h2>Resources</h2><p class=muted>This project only keeps the verifiable record; the "
@@ -834,6 +977,13 @@ def build(d):
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(number_sections("\n".join(H)))
     open(os.path.join(d, "join.txt"), "w", encoding="utf-8").write(join_txt())
     open(os.path.join(d, "import.txt"), "w", encoding="utf-8").write(import_txt())
+    rd = os.path.join(d, "records"); os.makedirs(os.path.join(rd, "s"), exist_ok=True)
+    def dump(obj, path): json.dump(obj, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
+    dump({"generated_by": f"open-liber-primus {VERSION}", "site": SITE, "count": len(idx), "records": idx}, os.path.join(rd, "index.json"))
+    for sg in st["segs"]:
+        dump({"section": sg["k"], "records": [x for x in idx if sg["k"] in x["sections"]]}, os.path.join(rd, "s", f"{sg['k']}.json"))
+    page = head("Records · open-liber-primus", "../") + records_page(st, idx) + "</main>" + tail(data(), "../")
+    open(os.path.join(rd, "index.html"), "w", encoding="utf-8").write(page)
     for sg in st["segs"]:
         sd = os.path.join(d, "s", str(sg["k"])); os.makedirs(sd, exist_ok=True)
         page = head(f"Section {sg['k']} · open-liber-primus", "../../") + "".join(section_page(st, sg)) + "</main>" + tail(data(sg["k"]), "../../")

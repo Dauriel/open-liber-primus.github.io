@@ -31,7 +31,8 @@ jobs:
         run: trusted/bin/olp fetch && python3 -I trusted/tools/pr_guard.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.user.login }}"
       - name: Verify the added records (trusted code)
         if: github.event_name == 'pull_request' && steps.guard.outputs.added != ''
-        run: trusted/bin/olp check ${{ steps.guard.outputs.added }}
+        env: { ADDED: "${{ steps.guard.outputs.added }}" }    # file names validated by the guard; never inlined into the script
+        run: trusted/bin/olp check $ADDED
       - name: Library change - tests with the PR's own code (needs human review regardless)
         if: github.event_name != 'pull_request' || steps.guard.outputs.library == 'yes'
         run: pr/bin/olp fetch && python3 -I pr/tests/test_olp.py

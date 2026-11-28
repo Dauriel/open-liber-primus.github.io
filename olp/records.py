@@ -73,7 +73,8 @@ def check(rec, replay=True):
             fam = rec["family"]; size = F.size(fam)
             if size != rec["size"]: return _fail(f"size is {size}, record says {rec['size']}")
             lo, hi = shard(rec)
-            if "range" in rec and not (isinstance(rec["range"], list) and len(rec["range"]) == 2 and 0 <= lo < hi <= size):
+            if "range" in rec and not (isinstance(rec["range"], list) and len(rec["range"]) == 2
+                                       and all(type(v) is int for v in rec["range"]) and 0 <= lo < hi <= size):
                 return _fail(f"range must be [lo, hi) with 0 <= lo < hi <= {size}")
             bi, bs = int(rec["best"]["index"]), float(rec["best"]["score"])
             if not lo <= bi < hi: return _fail(f"best member {bi} is outside the range {lo}..{hi - 1}")

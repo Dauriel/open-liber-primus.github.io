@@ -39,7 +39,10 @@ proof id), which the pull-request guard rejects.
 plaintext and the search would report a lead whenever real plaintext of that length clears the bar. `olp/power.py`
 tests that without knowing the plaintext: windows of the solved sections' plaintext (which the trigram model never saw)
 are scored at the search's bit cost. Power >= 0.95: the dead end EXCLUDES the family on that region; otherwise it is
-INCONCLUSIVE (section 10, 9 runes, can never exclude anything). The assumption is explicit: plaintext that is not
+INCONCLUSIVE (section 10, 9 runes, can never exclude anything). EXCLUDED is narrow on purpose: it rules out keys of
+exactly the family's form. The solved sections show why: the DIVINITY and FIRFUMFERENFE keys skip a few unencrypted F
+runes, and without those skips the right key is not significant (a test pins this). So a plain-Vigenère dead end says
+nothing about Vigenère with skips at unknown places, which is a much larger space. The assumption is explicit: plaintext that is not
 English-like (another language, a second layer of encryption) would not be detected.
 
 **Calibration.** The tests run search families on seeded random text and require zero leads, and compare the sampled

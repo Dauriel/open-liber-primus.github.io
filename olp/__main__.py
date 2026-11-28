@@ -100,6 +100,7 @@ def main(argv):
             res = R.check(r, replay=not quick); stem = os.path.splitext(os.path.basename(r["_file"]))[0]
             if r.get("id") != stem: res = {"status": "rejected", "reason": f"id {r.get('id')!r} must equal the file name {stem!r}"}
             bad += res["status"] == "rejected"
+            if quick and res["status"] != "rejected" and r.get("kind") == "search": res["status"] = "quick-ok"
             print(f"{res['status'].upper():13} {R.proof_id(r)[:16]}  {r['_file']}  {res.get('reason', '')}")
         print(f"{len(recs) - bad}/{len(recs)} records pass"); return 1 if bad else 0
     if cmd == "status":

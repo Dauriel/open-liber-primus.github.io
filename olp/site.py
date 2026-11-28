@@ -48,7 +48,21 @@ def tier(r):
     if r["kind"] == "measurement": return ("fact", "●", "fact")
     if r["outcome"] == "lead": return ("lead", "!", "lead")
     if res.get("status") == "spot-checked": return ("claimed", "~", "claimed (sampled)")
+    if "range" in r and R.shard(r) != (0, r["size"]): return ("shard", "▣", "shard done")
     return ("excluded", "⊘", "excluded") if res.get("excludes") else ("inconclusive", "?", "inconclusive")
+
+
+def union_keys(rs):
+    """Keys tried by search records, counting overlapping shards of the same family on the same region once."""
+    by = {}
+    for r in rs:
+        if r["kind"] == "search": by.setdefault((R.canon(r["family"]), R.canon(r["region"])), []).append(R.shard(r))
+    n = 0
+    for ivs in by.values():
+        end = -1
+        for lo, hi in sorted(ivs):
+            lo = max(lo, end); n += max(0, hi - lo); end = max(end, hi)
+    return n
 
 
 def state():
@@ -84,16 +98,18 @@ def state():
         sol = [r for r in touch if r["kind"] == "solution" and r["_span"] == (a, b)]
         lead = [r for r in touch if r["kind"] == "search" and r["outcome"] == "lead"]
         segs.append({"k": k, "span": (a, b), "pages": pages, "solved": sol, "lead": lead, "records": touch,
-                     "tried": sum(R.shard(r)[1] - R.shard(r)[0] for r in touch if r["kind"] == "search")})
+                     "tried": union_keys(touch)})
     pages = []
     for i in range(len(c.page_start)):
         a, b = c.span({"page": i})
         seg = next(s for s in segs if s["span"][0] <= a < s["span"][1])
         touch = [r for r in ok if r["_span"][0] < b and a < r["_span"][1]]
-        work = sum((R.shard(r)[1] - R.shard(r)[0]) if r["kind"] == "search" else 1 for r in touch)   # keys tried + measurements
+        work = union_keys(touch) + sum(1 for r in touch if r["kind"] == "measurement")   # keys tried + measurements
         pages.append({"i": i, "span": (a, b), "seg": seg["k"], "solved": bool(seg["solved"]),
                       "lead": bool(seg["lead"]), "n": work, "records": touch})
-    return {"corpus": c, "records": recs, "ok": ok, "tasks": tasks, "segs": segs, "pages": pages}
+    st = {"corpus": c, "records": recs, "ok": ok, "tasks": tasks, "segs": segs, "pages": pages, "cells": {}}
+    st["tried_svg"] = tried_matrix(st)          # also counts the cells by result
+    return st
 
 
 def fam_summary(fam, short=False):
@@ -213,6 +229,7 @@ def tried_matrix(st):
             elif frac > 0: fill, mark, word = SEQ[1], f"{100 * frac:.0f}%" if frac >= 0.01 else "<1%", "partly covered"
             elif cv["claimed"]: fill, mark, word = "var(--empty)", "~", "claimed (sampled only)"
             else: fill, mark, word = "var(--empty)", "", "planned (a task exists)" if planned else "not tried"
+            st["cells"][word.split(" ")[0]] = st["cells"].get(word.split(" ")[0], 0) + 1
             tip = f"segment {s['k']} · {fam_summary(fam)} · {word} · {cv['covered']:,} of {n:,} keys verified" + (f" · {len(rs)} records" if rs else "")
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if planned and not rs else ""
             out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
@@ -265,10 +282,11 @@ def agent_prompt(t):
 
 def page_data(st):
     c = st["corpus"]
-    plain = []
+    plain = []   # per-rune offsets (plain - cipher) mod 29: meaningless without the fetched ciphertext, so no text ships
     for s in st["segs"]:
         for r in s["solved"][:1]:
-            a, b = s["span"]; plain.append({"a": a, "out": R.transforms.apply(r["recipe"], c.runes[a:b], list(range(a, b))), "by": r["id"]})
+            a, b = s["span"]; out = R.transforms.apply(r["recipe"], c.runes[a:b], list(range(a, b)))
+            plain.append({"a": a, "d": [(o - x) % 29 for o, x in zip(out, c.runes[a:b])], "by": r["id"], "sha": r["output_sha256"]})
     src = corpus.source()
     recs = []
     for r in st["ok"]:
@@ -285,10 +303,11 @@ def page_data(st):
 def build(d):
     st = state(); c = st["corpus"]; os.makedirs(d, exist_ok=True)
     n_sol = sum(1 for s in st["segs"] if s["solved"]); runes_sol = sum(s["span"][1] - s["span"][0] for s in st["segs"] if s["solved"])
-    tried = sum(R.shard(r)[1] - R.shard(r)[0] for r in st["ok"] if r["kind"] == "search")
+    tried = union_keys(st["ok"])
     camps = [t for t in st["tasks"] if "_campaign" in t and "shard_size" in t]
     tiers = {}
     for r in st["ok"]: tiers[r["_tier"][0]] = tiers.get(r["_tier"][0], 0) + 1
+    cells = st["cells"]
     css = open(os.path.join(WEB, "style.css"), encoding="utf-8").read()
     js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
     data = json.dumps(page_data(st), separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
@@ -302,7 +321,7 @@ def build(d):
          f"<div class=tile><b>{100 * runes_sol / len(c.runes):.1f}%</b><span>of {len(c.runes):,} runes solved</span></div>"
          f"<div class=tile><b>{n_sol}/{len(st['segs'])}</b><span>sections solved</span></div>"
          f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
-         f"<div class=tile><b>{tiers.get('excluded', 0)}</b><span>methods ruled out with enough power</span></div>"
+         f"<div class=tile><b>{cells.get('excluded', 0)}</b><span>method × section pairs ruled out (exact form)</span></div>"
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
          "</div></div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
@@ -325,12 +344,12 @@ def build(d):
          "<section id=tried><h2>What has been tried</h2><p class=muted>Each row is a family of keys, each column an unsolved "
          "section. A cell says how much of that family is covered by verified searches there, and what the result means.</p>"
          "<div class=legend>"
-         f"<span><i class=sw style='background:{SEQ[5]}'></i>⊘ excluded: every key tried, and the search was strong enough to see English</span>"
+         f"<span><i class=sw style='background:{SEQ[5]}'></i>⊘ excluded: every key of exactly this form tried, and the search was strong enough to see English</span>"
          "<span><i class=sw style='background:var(--open)'></i>? inconclusive: every key tried, but the section is too short to tell</span>"
          f"<span><i class=sw style='background:{SEQ[1]}'></i>% partly covered (brute force in progress)</span>"
          "<span><i class='sw dash'></i>planned: a task exists</span>"
          f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span></div>",
-         "<div class=scroll>", tried_matrix(st), "</div></section>",
+         "<div class=scroll>", st["tried_svg"], "</div></section>",
          # --- brute force
          "<section id=brute><h2>Brute force, in shards anyone can take</h2><p class=muted>A large key space is split into shards. "
          "Each shard is one record: run it, open a pull request, and CI replays every key in it before it counts. Shards are "
@@ -372,8 +391,12 @@ def build(d):
           "real English of that length would have cleared the bar: windows of the solved text (which the English model never "
           "saw) are scored at the same cost. "
           f"<b>Excluded</b> means at least {int(P.EXCLUDES * 100)}% of them would have; otherwise the dead end is <b>inconclusive</b> "
-          f"(section 10 has 9 runes: no search there can say anything). Now: {tiers.get('excluded', 0)} excluded, "
-          f"{tiers.get('inconclusive', 0)} inconclusive.</p></div>"
+          f"(section 10 has 9 runes: no search there can say anything). Now: {cells.get('excluded', 0)} method × section pairs excluded, "
+          f"{cells.get('inconclusive', 0)} inconclusive.</p><p><b>Excluded is narrow on purpose.</b> It rules out keys of exactly "
+          "that form. The solved sections show why that matters: with the DIVINITY and FIRFUMFERENFE keys, a few F runes were left "
+          "unencrypted and do not advance the key; without those skips the right key is <i>not</i> significant. So “every 4-rune "
+          "Vigenère key, excluded” means: not a plain 4-rune Vigenère with no skipped runes. Skips at unknown places are a much "
+          "larger space, and an open task.</p></div>"
           "<div><h3>Calibrated against chance</h3><p>The same searches run on seeded random text must never report a lead, and the "
           "statistical model must match random text where that can be sampled; both are tests the checker runs before every "
           "release. The assumption is stated, not hidden: a plaintext that is not English, or is encrypted twice, would not be "
@@ -410,7 +433,7 @@ def build(d):
              "<code>records/</code>; the proof id is the sha256 of its claim. Records are never edited, only added.</p>"
              "<div class=filters><select id=f-kind><option value=''>all kinds</option><option>solution</option><option>search</option>"
              "<option>measurement</option></select><select id=f-tier><option value=''>all results</option><option value=solved>✓ solved</option>"
-             "<option value=lead>! lead</option><option value=excluded>⊘ excluded</option><option value=inconclusive>? inconclusive</option>"
+             "<option value=lead>! lead</option><option value=excluded>⊘ excluded</option><option value=shard>▣ shard done</option><option value=inconclusive>? inconclusive</option>"
              "<option value=claimed>~ claimed</option><option value=fact>● fact</option></select><select id=f-seg><option value=''>all sections</option>"
              + "".join(f"<option value={s['k']}>section {s['k']}</option>" for s in st["segs"]) +
              "</select><input id=f-q placeholder='search id, author, method…'></div>"
@@ -443,8 +466,8 @@ def build(d):
              "<div><b>4 · Bring ideas</b><p>An idea the tools can't test yet goes in an issue (template “Task proposal”): new ops "
              "and statistics are reviewed library changes.</p></div></div></section></main>"
              "<footer class=wrap><p class=muted>open-liber-primus · plain Python standard library · this page is built by "
-             "<code>bin/olp site</code> from the records. The ciphertext is never copied here: the reader fetches it from its pinned "
-             "source. The page carries positions, records and the plaintext of the solved sections.</p></footer>"
+             "<code>bin/olp site</code> from the records. It carries no runes and no plaintext: the reader fetches the pinned "
+             "transcription and applies each verified solution's key offsets in your browser.</p></footer>"
              f"<script id=olp-data type=application/json>{data}</script><script>{js}</script></body></html>")
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write("\n".join(H))
     json.dump({"segments": [{"segment": s["k"], "pages": s["pages"], "span": s["span"], "solved": bool(s["solved"]),

@@ -4,7 +4,7 @@
 - an added record may not repeat the proof id of an existing record (the same claim twice);
 - a PR that changes the library (olp/, tests/, corpus/, tools/, .github/) is flagged for human review: its
   record checks ran with the PR's own code, so they prove nothing until a person has read that code."""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 from olp.records import proof_id
 base, author = sys.argv[1], sys.argv[2]
@@ -15,7 +15,9 @@ for line in diff.splitlines():
     st, path = line.split("\t")[0], line.split("\t")[-1]
     if path.startswith("records/"):
         if st != "A": bad.append(f"{path}: records are append-only ({st})")
-        elif path.endswith(".json"): added.append(path)
+        elif not re.fullmatch(r"records/(solutions|searches|measurements)/[A-Za-z0-9][A-Za-z0-9._-]*\.json", path):
+            bad.append(f"{path}: record files are records/<kind>/<id>.json with letters, digits, '.', '_', '-' only")
+        else: added.append(path)
     elif path.split("/")[0] in ("olp", "tests", "corpus", "tools", ".github", "bin") or path == "olp_cli.py": lib.append(path)
 existing = {}
 for d in ("solutions", "searches", "measurements"):

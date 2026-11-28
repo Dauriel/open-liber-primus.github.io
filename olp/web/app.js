@@ -8,8 +8,8 @@
   const LAT = D.runes.map(r => r[1].toUpperCase());
   const DELIM = new Set(["-", ".", "&", "$", "§", "/", "%"]);
   const WORD = new Set(D.words);
-  const PLAIN = new Map();
-  for (const p of D.plain) p.out.forEach((x, i) => PLAIN.set(p.a + i, x));
+  const OFFSET = new Map(), PLAIN = new Map();   // filled once the ciphertext is fetched and checked
+  for (const p of D.plain) p.d.forEach((x, i) => OFFSET.set(p.a + i, x));
   const $ = s => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -36,9 +36,15 @@
       }
       const rh = await sha256hex(new TextEncoder().encode(runes.join(",")));
       if (rh && rh !== D.source.rune_hash) throw new Error("the rune stream read here differs from the checker's");
+      let good = 0;
+      for (const p of D.plain) {
+        const out = p.d.map((d, i) => (runes[p.a + i] + d) % 29);
+        out.forEach((x, i) => PLAIN.set(p.a + i, x));
+        if (sha && await sha256hex(new TextEncoder().encode(out.join(","))) === p.sha) good++;
+      }
       const box = $("#browsercheck");
       if (box) box.innerHTML = sha
-        ? `<b>✓ Checked in your browser</b> the transcription came from GitHub, its sha256 matches the pin, and its ${runes.length.toLocaleString()} runes hash to the same value the checker uses.`
+        ? `<b>✓ Checked in your browser</b> the transcription came from GitHub, its sha256 matches the pin, its ${runes.length.toLocaleString()} runes hash to the same value the checker uses, and ${good} of ${D.plain.length} solved sections reproduce their records' output sha256.`
         : `<b>Fetched</b> (this browser cannot compute sha256 here, so the pin was not checked; open the page over https).`;
       return { runes, extra, checked: !!sha };
     })();
@@ -60,7 +66,7 @@
     const head = el("div", "rhead");
     const prev = el("a", "pg", "‹"); prev.href = `#page-${Math.max(0, i - 1)}`;
     const next = el("a", "pg", "›"); next.href = `#page-${Math.min(D.pages.length - 1, i + 1)}`;
-    const solved = PLAIN.has(a);
+    const solved = OFFSET.has(a);
     head.append(prev, el("b", null, `Page ${i}`), el("span", "muted", `section ${seg} · runes ${a.toLocaleString()}–${(b - 1).toLocaleString()} · ${b - a} runes`),
       el("span", "badge " + (solved ? "t-solved" : "t-open"), solved ? "✓ solved" : "open"), next);
     const text = el("div", "runes");

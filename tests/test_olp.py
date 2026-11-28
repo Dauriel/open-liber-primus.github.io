@@ -104,6 +104,7 @@ class Shards(unittest.TestCase):
     def test_bad_ranges_and_best_outside(self):
         r = self.shard_rec(10, 29, seg=7); r["range"] = [10, 30]; self.assertEqual(R.check(r)["status"], "rejected")
         r = self.shard_rec(10, 29, seg=7); r["range"] = [12, 29]; r["best"]["index"] = 11; self.assertEqual(R.check(r)["status"], "rejected")
+        r = self.shard_rec(10, 29, seg=7); r["range"] = [10, 29.0]; self.assertEqual(R.check(r)["status"], "rejected")   # same shard, new proof id
     def test_coverage_is_a_union_and_ignores_sampled(self):
         t = {"id": "t", "kind": "search", "region": {"segment": 7}, "family": self.FAM, "shard_size": 10}
         a, b = self.shard_rec(0, 10, 7), self.shard_rec(5, 20, 7)
@@ -126,6 +127,17 @@ class Unknown(unittest.TestCase):
         self.assertEqual(R.check(rec("records/searches/seg10-shift-family.json"))["power"], 0.0)      # 9 runes: says nothing
         self.assertFalse(R.check(rec("records/searches/seg10-shift-family.json"))["excludes"])
         self.assertTrue(R.check(rec("records/searches/seg09-vigenere-len2.json"))["excludes"])
+    def test_power_controls_on_real_solutions(self):
+        """The shipped stream family finds the known section-16 key as a lead; and the stated limit of 'excluded'
+        holds: the known DIVINITY key without its literal-F skips is NOT significant, so a family without skips can
+        miss a real key. If this ever changes, the wording on the site must change with it."""
+        fam = rec("records/searches/seg07-streams.json")["family"]; a, b = C.span({"segment": 16})
+        best = max(range(F.size(fam)), key=lambda i: S.score(T.apply(F.member(fam, i), C.runes[a:b], list(range(a, b)))))
+        self.assertTrue(S.evidence(T.apply(F.member(fam, best), C.runes[a:b], list(range(a, b))), R.search_bits(fam, best, b - a))["significant"])
+        r = rec("records/solutions/seg01-vigenere-divinity.json"); a, b = C.span(r["region"])
+        steps = [{k: v for k, v in s.items() if k != "literal"} for s in r["recipe"]]
+        from olp.bits import recipe_bits
+        self.assertFalse(S.evidence(T.apply(steps, C.runes[a:b], list(range(a, b))), recipe_bits(steps, b - a))["significant"])
     def test_no_false_leads_on_random_text(self):
         """Families run on seeded random regions must never report a lead (the tail model is not over-confident)."""
         fam = {"steps": [{"op": "vigenere", "key": {"var": "key"}}], "vars": {"key": {"tuples": {"length": 2}}}}

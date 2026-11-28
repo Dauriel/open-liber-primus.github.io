@@ -3,10 +3,13 @@
   fetch                         download and sha256-check the pinned corpus
   show REGION [RECIPE]          decrypt a region with a recipe (JSON or @file) and print text + evidence
   measure STAT REGION [PARAMS] [--null K high|low] [--out FILE]   compute a statistic (and a shuffle null)
+  measure --task ID [--out FILE]                       the same, with the statistic, region, params and null of a task
   search FAMILY REGION [--range LO HI] [--out FILE]   run the members of a family (JSON or @file) and report the best
   search --task ID [--range LO HI] [--out FILE]        the same, with the family and region of a search task
   shard TASK [--first]          brute force: pick an uncovered shard of a search task (random unless --first) and
                                 print the command that runs it
+  next                          for an agent given no task: pick something useful nobody has an open pull request
+                                for (a ready measure or search task, else an open shard, else an open problem)
   check [--quick] [FILES...]    verify records (default: all of records/); exit 1 if any is rejected
                                 (--quick: don't replay every member of each search)
   status                        what has been done, by section and page
@@ -35,6 +38,57 @@ def write(rec, out):
     with open(out, "w", encoding="utf-8") as f: json.dump(rec, f, indent=1, ensure_ascii=False); f.write("\n")
     print(f"wrote {out}  proof {R.proof_id(rec)[:16]}  ->  {R.check(rec)['status']}")
 
+def open_pr_text():
+    """Titles and branch names of open pull requests, used ONLY to tell which jobs are taken (never printed:
+    pull request text is written by strangers). None if gh is unavailable."""
+    import subprocess
+    try:
+        out = subprocess.run(["gh", "pr", "list", "--state", "open", "--limit", "300", "--json", "title,headRefName"],
+                             capture_output=True, text=True, timeout=60)
+        if out.returncode: return None
+        return " ".join(f"{p['title']} {p['headRefName']}" for p in json.loads(out.stdout))
+    except (OSError, ValueError, subprocess.SubprocessError): return None
+
+def next_job():
+    """Pick one job for an agent that was given no task. Prints only text from the tasks on main."""
+    import re
+    busy_text = open_pr_text()
+    def busy(i): return busy_text is not None and re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", busy_text) is not None
+    pairs = [(r, R.check(r, replay=False)) for r in R.load_all()]
+    tasks = TK.order(TK.load()); done = {t["id"] for t in tasks if TK.done_by(t, pairs)}
+    ready = [t for t in tasks if t["id"] not in done and all(d in done for d in t.get("depends_on", []))]
+    quick, shards, open_ = [], [], []
+    for t in ready:
+        if t["kind"] == "search" and "shard_size" in t:
+            n = F.size(t["family"]); cv = TK.coverage(t, pairs)
+            for j, (lo, hi) in enumerate(TK.shards(t, n)):
+                rid = f"{t['id']}-{j:05d}"
+                if not any(a <= lo and hi <= b for a, b in cv["intervals"]) and not busy(rid): shards.append((t, j, lo, hi, rid))
+        elif t["kind"] in ("measure", "search"):
+            if not busy(t["id"]): quick.append(t)
+        elif not busy(t["id"]): open_.append(t)
+    if busy_text is None: print("note: could not list open pull requests (is `gh` signed in?); someone may already be on this job.\n")
+    out_dir = {"measure": "measurements", "search": "searches"}
+    if quick:
+        t = random.choice(quick); cmd = "measure" if t["kind"] == "measure" else "search"
+        print(f"JOB  task {t['id']}: {t['title']}\n     {t['statement']}\n")
+        print(f"  bin/olp {cmd} --task {t['id']} --out records/{out_dir[t['kind']]}/{t['id']}.json")
+    elif shards:
+        t, j, lo, hi, rid = random.choice(shards)
+        print(f"JOB  brute-force shard {j} of task {t['id']}: {t['title']}\n     members {lo}..{hi - 1}, about 25 s\n")
+        print(f"  bin/olp search --task {t['id']} --range {lo} {hi} --out records/searches/{rid}.json")
+    elif open_:
+        t = random.choice(open_)
+        print(f"JOB  open problem {t['id']}: {t['title']}\n     {t['statement']}\n")
+        print("  Read the records on this region (bin/olp status; records/*/<segment>-*.json and their notes), then")
+        print("  design a search that has not been run there (see AGENTS.md). A verified dead end is a result.")
+    else:
+        print("Nothing is ready right now: every task is done, taken, or waiting on another. Stop here, or propose a")
+        print("task (issue template \"Task proposal\")."); return 0
+    print("\nThen: bin/olp check <the file> must say VERIFIED; open a pull request with that file only, titled with")
+    print("the record's id (AGENTS.md, Submit). Run `bin/olp next` again for another job.")
+    return 0
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"): print(__doc__); return 0
     cmd, args = argv[0], argv[1:]
@@ -46,14 +100,20 @@ def main(argv):
         print(to_latin(out)); print(json.dumps(S.evidence(out, B.recipe_bits(steps, b - a))))
         print("output_sha256", R.output_hash(out)); return 0
     if cmd == "measure":
-        null = opt(args, "--null", 2); out = opt(args, "--out")
-        name, region = args[0], arg_json(args[1]); params = arg_json(args[2]) if len(args) > 2 else {}
+        null = opt(args, "--null", 2); out = opt(args, "--out"); task = opt(args, "--task")
+        if task:
+            t = next(t for t in TK.load() if t["id"] == task[0] and t["kind"] == "measure")
+            name, region, params = t["statistic"], t["region"], t["params"]
+            if "null" in t: null = [t["null"]["shuffles"], t["null"]["tail"]]
+        else:
+            name, region = args[0], arg_json(args[1]); params = arg_json(args[2]) if len(args) > 2 else {}
         c = corpus.load(); a, b = c.span(region)
         v = ST.STATS[name](c.runes[a:b], list(range(a, b)), c, params)
         rec = {"kind": "measurement", "region": region, "statistic": name, "params": params, "value": v}
         if null:
             rec["null"] = {"shuffles": int(null[0]), "tail": null[1], "p_value": 0}
             rec["null"]["p_value"] = R.null_p(rec, ST.STATS[name], c.runes[a:b], list(range(a, b)), c)
+        if task: rec["task"] = task[0]
         print(json.dumps(rec, ensure_ascii=False))
         if out: write(stamp(rec), out[0])
         return 0
@@ -92,6 +152,8 @@ def main(argv):
         print(f"shard {j}: members {lo}..{hi - 1}. First check nobody has it open:  gh pr list --search {rid}")
         print(f"  bin/olp search --task {t['id']} --range {lo} {hi} --out records/searches/{rid}.json")
         return 0
+    if cmd == "next":
+        return next_job()
     if cmd == "check":
         quick = "--quick" in args; args = [x for x in args if x != "--quick"]
         recs = [dict(json.load(open(f, encoding="utf-8")), _file=f) for f in args] if args else R.load_all()

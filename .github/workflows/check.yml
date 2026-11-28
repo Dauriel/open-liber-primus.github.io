@@ -7,7 +7,9 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:          # manual run: replays every record in full
+  workflow_dispatch:          # manual run: replays every record in full; automerge runs it with full=false
+    inputs:
+      full: { description: "Replay every record in full", type: boolean, default: true }
 permissions:
   contents: read
 jobs:
@@ -37,17 +39,17 @@ jobs:
         if: github.event_name != 'pull_request' || steps.guard.outputs.library == 'yes'
         run: pr/bin/olp fetch && python3 -I pr/tests/test_olp.py
       - name: Quick-check every record and build the site (each was replayed in full when its PR was checked)
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: pr/bin/olp check --quick && pr/bin/olp site site
       - name: Replay every record in full
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.full
         run: pr/bin/olp check
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with: { path: site }
   deploy:
     # GitHub Pages is free for public repositories; while the repository is private this job is skipped.
-    if: github.event_name == 'push' && github.event.repository.private == false
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
     needs: verify
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }

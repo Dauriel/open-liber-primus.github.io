@@ -136,3 +136,5 @@ table.lib td{font-size:15px}table.lib td:first-child{white-space:nowrap}
 .bar-tool ol{margin:.3rem 0;padding-left:1.3rem}.bar-tool li{margin:.35rem 0;font-size:15.5px}
 footer{padding:1.8rem 1.4rem 3.5rem}footer p{font-size:14.5px}
 @media (max-width:700px){table.lib{display:block;overflow-x:auto}}
+.join{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem;margin-top:1.6rem;border:1px solid var(--accent2);border-radius:4px;padding:.8rem 1rem;max-width:900px;background:#0d0d0c}
+.join .when{flex-basis:100%}.join code{flex:1;min-width:0;font-size:14.5px;background:transparent;border:0;padding:0;color:#fff}

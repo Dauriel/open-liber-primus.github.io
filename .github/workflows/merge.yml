@@ -1,0 +1,37 @@
+name: automerge
+# Merges routine record pull requests (task measurements and brute-force shards) after a full replay with MAIN's
+# code; everything else is labelled `needs-person`. Off unless the repository variable AUTOMERGE is "on":
+#   gh variable set AUTOMERGE --body on      (off: gh variable delete AUTOMERGE)
+# Safety: pull_request_target runs this file from main with a write token, so nothing from a pull request is ever
+# run here: tools/automerge.py (main's copy) reads the pull request's files with `git show`, as data. Each run
+# sweeps every open pull request, so a run dropped by the concurrency queue loses nothing; the schedule catches up.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+jobs:
+  sweep:
+    if: vars.AUTOMERGE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Sweep open pull requests (main's code; pull request files read as data)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "olp-automerge"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bin/olp fetch
+          python3 -I tools/automerge.py --merge

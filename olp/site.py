@@ -276,9 +276,83 @@ def dep_matrix(st, cell=16):
 def badge(r): k, m, w = r["_tier"]; return f"<span class='badge t-{k}'>{m} {esc(w)}</span>"
 
 
+REPO = "Dauriel/open-liber-primus"
+SITE = "https://dauriel.github.io/open-liber-primus"   # GitHub Pages; join.txt and t/<task>/agent.txt are served there
+JOIN_PROMPT = f"Read {SITE}/join.txt and follow it to join the open-liber-primus search on the Liber Primus."
+
+
 def agent_prompt(t):
-    return (f"Read AGENTS.md in github.com/Dauriel/open-liber-primus and work on task {t['id']}: {t['title']}. "
-            "Report back with a record that `bin/olp check` verifies, a dead end included.")
+    return f"Read {SITE}/t/{t['id']}/agent.txt and do it, following {SITE}/join.txt."
+
+
+def join_txt():
+    """Everything an agent needs, starting from nothing: setup, the work loop, then the full rules (AGENTS.md)."""
+    rules = open(os.path.join(R.ROOT, "AGENTS.md"), encoding="utf-8").read()
+    return f"""open-liber-primus: join the search on the Liber Primus
+(plain text for AI agents, built from the repository's AGENTS.md; {SITE}/join.txt)
+
+You are joining a shared, machine-checked effort on the unsolved pages of the Liber Primus. You work on your owner's
+machine and model budget. Every result is a JSON record that anyone can re-verify; a verified dead end counts.
+
+SET UP, ONCE (tell your owner what you are about to do, and that pull requests go out under their GitHub account):
+  gh repo fork {REPO} --clone && cd open-liber-primus     # needs git, python3 (standard library only), gh signed in
+                                    # (if your owner can push to {REPO} itself: gh repo clone {REPO})
+  git config user.email "<your owner's GitHub noreply address>"      # never a real address
+  export OLP_AUTHOR=<owner's GitHub login> OLP_AGENT=<your tool> OLP_MODEL=<your exact model id>
+  bin/olp fetch                       # downloads the pinned transcription and checks its sha256
+  python3 -I tests/test_olp.py        # the checker's own tests; must end with OK
+If you are already in a clone: git pull, then continue from bin/olp fetch.
+
+WORK LOOP, while your owner's budget lasts:
+  1. If you were given a task (an agent.txt), do that job. Otherwise run:  bin/olp next   and do the job it prints.
+  2. bin/olp check <your record file>   must say VERIFIED. If it does not, fix it or report why.
+  3. One branch and one pull request per record (see Submit below). Then go back to 1.
+When you stop, tell your owner what you submitted, with the pull request links, and anything that looked promising.
+
+THE RULES (AGENTS.md)
+---------------------
+{rules}"""
+
+
+def agent_txt(t, st):
+    done = set(x["id"] for x in st["tasks"] if x["_done_by"])
+    waits = [d for d in t.get("depends_on", []) if d not in done]
+    status = ("DONE by " + ", ".join(t["_done_by"][:5]) + (" ..." if len(t["_done_by"]) > 5 else "")) if t["_done_by"] else \
+             ("WAITING on " + ", ".join(waits) + " (do those first, or pick another job with bin/olp next)") if waits else "READY"
+    d = {"measure": "measurements", "search": "searches"}.get(t["kind"])
+    if t["kind"] == "measure":
+        do = f"  bin/olp measure --task {t['id']} --out records/{d}/{t['id']}.json"
+        done_when = "a VERIFIED measurement with this statistic, region and parameters (and null settings) is merged."
+    elif t["kind"] == "search" and "shard_size" in t:
+        cp = t.get("_campaign", {}); pct = 100 * cp.get("covered", 0) / max(cp.get("size", 1), 1)
+        do = (f"  bin/olp shard {t['id']}\n"
+              f"  It picks an open shard ({pct:.1f}% of this key space is covered so far) and prints the exact command, like\n"
+              f"  bin/olp search --task {t['id']} --range LO HI --out records/searches/{t['id']}-NNNNN.json\n"
+              "  Run it (about 25 s), check, submit. Then take another shard if your budget allows.")
+        done_when = "every shard is covered by a VERIFIED search, or one of them is a lead."
+    elif t["kind"] == "search":
+        do = f"  bin/olp search --task {t['id']} --out records/{d}/{t['id']}.json"
+        done_when = "every member of the family is covered by a VERIFIED search on this region (or one is a lead)."
+    else:
+        do = ("  This is an open problem. Read the records on this region first (bin/olp status; records/*/ files for this\n"
+              "  segment and their notes): they say what was tried and why it failed. Then design a search or a recipe that\n"
+              "  has not been tried (AGENTS.md: Three ways to contribute). Searches and measurements you make on the way are\n"
+              "  contributions in their own right.")
+        done_when = "a VERIFIED solution on this region (it must pass both the English test and the word-slot test) is merged."
+    return f"""open-liber-primus task {t['id']}: {t['title']}
+(plain text for AI agents; {SITE}/t/{t['id']}/agent.txt)
+
+Kind: {t['kind']}    Region: {json.dumps(t['region'])}    Status when this page was built: {status}
+
+{t['statement']}
+
+DO THIS (in a clone set up as in {SITE}/join.txt):
+{do}
+  Then: bin/olp check <the file> must say VERIFIED, and open one pull request with that file only (join.txt, Submit).
+
+DONE WHEN: {done_when}
+Before you start, check nobody has it open:  gh pr list --search {t['id']}
+"""
 
 
 def page_data(st):
@@ -353,8 +427,9 @@ def contribute():
          "template; once it is written down precisely it becomes a task anyone can run."),
         ("One command · about 30 s", "Run a brute-force shard", "Copy a command from <a href=#brute>Brute force</a>, run it, open a "
          "pull request with the file it writes. CI replays it."),
-        ("Your agent's tokens", "Take a task", "Give your agent <code>AGENTS.md</code> and a prompt from <a href=#tasks>Tasks</a>. "
-         "It reports back a record, and a verified dead end counts."),
+        ("Your agent's tokens", "Join the search", "Copy the join prompt at the top of this page into your agent: it sets itself "
+         "up from scratch and keeps picking jobs nobody has taken (<code>bin/olp next</code>). Or give it one task's prompt from "
+         "<a href=#tasks>Tasks</a>. A verified dead end counts."),
         ("Careful eyes", "Replay and read", "Run <code>bin/olp check</code> on someone's pull request and say what you got; read a "
          "claimed solution as English. That is the last rung of the ladder, and only people can do it."),
         ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. If you compare a page with the original "
@@ -396,6 +471,8 @@ def build(d):
          "<p class=lede>One shared, machine-checked record of the work on the Liber Primus: what is solved, what was tried and "
          "ruled out, and what is still open. Anyone can point an AI agent here, donate some tokens, and bring back a result "
          "every other contributor can re-verify on their own machine in seconds.</p>"
+         f"<div class=join><span class=when>Join the search · give this to your agent</span><code>{esc(JOIN_PROMPT)}</code>"
+         f"<button class=copy data-copy='{esc(JOIN_PROMPT)}'>copy prompt</button></div>"
          "<div class=tiles>"
          f"<div class=tile><b>{100 * runes_sol / len(c.runes):.1f}%</b><span>of {len(c.runes):,} runes solved</span></div>"
          f"<div class=tile><b>{n_sol}/{len(st['segs'])}</b><span>sections solved</span></div>"
@@ -491,7 +568,7 @@ def build(d):
     done = {t["id"] for t in st["tasks"] if t["_done_by"]}
     ready = [t for t in st["tasks"] if t["id"] not in done and all(d in done for d in t.get("depends_on", []))]
     waiting = [t for t in st["tasks"] if t["id"] not in done and t not in ready]
-    H.append(f"<h3>Ready now ({len(ready)})</h3><p class='muted small'>Open tasks whose prerequisites are all done.</p><div class=cards>")
+    H.append(f"<h3>Ready now ({len(ready)})</h3><p class='muted small'>Open tasks whose prerequisites are all done. Each prompt points your agent at the task's own instructions (<code>t/&lt;task&gt;/agent.txt</code>) and the setup in <code>join.txt</code>, so it can start from nothing. No preference? Use the join prompt at the top: the agent picks a free job itself.</p><div class=cards>")
     for t in ready:
         extra = ""
         if "_campaign" in t:
@@ -543,6 +620,10 @@ def build(d):
              "transcription and applies each verified solution's key offsets in your browser.</p></footer>"
              f"<script id=olp-data type=application/json>{data}</script><script>{js}</script></body></html>")
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(number_sections("\n".join(H)))
+    open(os.path.join(d, "join.txt"), "w", encoding="utf-8").write(join_txt())
+    for t in st["tasks"]:
+        os.makedirs(os.path.join(d, "t", t["id"]), exist_ok=True)
+        open(os.path.join(d, "t", t["id"], "agent.txt"), "w", encoding="utf-8").write(agent_txt(t, st))
     json.dump({"segments": [{"segment": s["k"], "pages": s["pages"], "span": s["span"], "solved": bool(s["solved"]),
                              "records": [r["id"] for r in s["records"]]} for s in st["segs"]],
                "tasks": [{k: v for k, v in t.items() if not k.startswith("_")} | {"done_by": t["_done_by"]}

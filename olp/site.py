@@ -385,7 +385,7 @@ def submissions_section():
     H = ["<section id=latest><h2>Last submissions</h2><p class=muted>Every pull request merged into the record, on a timeline: "
          "drag it, zoom with + and −, click a dot to open its pull request. The latest are listed below. "
          f"<a href='https://github.com/{REPO}/pulls?q=is%3Apr+is%3Amerged'>All merged pull requests on GitHub →</a></p>"
-         "<div class=tlbar><button class=copy id=tl-out aria-label='zoom out'>−</button><button class=copy id=tl-in aria-label='zoom in'>+</button>"
+         "<div class=tlbar><button class='copy tlbtn' id=tl-out aria-label='zoom out'>−</button><button class='copy tlbtn' id=tl-in aria-label='zoom in'>+</button>"
          "<span id=tl-info class='muted small'></span></div><div id=timeline class=timeline tabindex=0 aria-label='Timeline of merged pull requests'></div>"]
     if not subs: return "".join(H) + "<p class=muted>None yet.</p></section>"
     H.append("<div class=scroll><table class=subs><tr><th>date</th><th>pull request</th><th>by</th><th>records added</th></tr>")

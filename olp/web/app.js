@@ -273,7 +273,7 @@
 
   // copy buttons
   document.addEventListener("click", e => {
-    const b = e.target.closest("button.copy"); if (!b) return;
+    const b = e.target.closest("button.copy"); if (!b || b.dataset.copy == null) return;   // styled like copy buttons, not one
     const done = () => { const t = b.textContent; b.textContent = "copied ✓"; setTimeout(() => (b.textContent = t), 1400); };
     if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, () => prompt("Copy:", b.dataset.copy));
     else prompt("Copy:", b.dataset.copy);

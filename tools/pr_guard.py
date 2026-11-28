@@ -21,7 +21,7 @@ existing = {}
 for d in ("solutions", "searches", "measurements"):
     dd = os.path.join(ROOT, "records", d)
     for f in (os.listdir(dd) if os.path.isdir(dd) else []):
-        if f.endswith(".json"): existing[proof_id(json.load(open(os.path.join(dd, f), encoding="utf-8")))] = f"records/{d}/{f}"
+        if f.endswith(".json") and f"records/{d}/{f}" not in added: existing[proof_id(json.load(open(os.path.join(dd, f), encoding="utf-8")))] = f"records/{d}/{f}"
 for p in added:
     r = json.load(open(os.path.join(PR, p), encoding="utf-8"))
     if r.get("author") != author: bad.append(f"{p}: author is {r.get('author')!r}, but the pull request is by {author!r}")

@@ -13,11 +13,12 @@ Pictures (colours from a validated palette; state is never colour alone: each st
   Brute force       one row per distributed search; one cell per shard (chunk) and a progress bar.
   Dependencies      tasks in dependency order; every dependency sits above the diagonal."""
 import html, json, math, os, re
-from . import corpus, records as R, tasks as TK, family as F, power as P
-from .runes import to_latin, TABLE
+from . import corpus, records as R, tasks as TK, family as F, power as P, transforms as T, stats as STS, bits as BT
+from .runes import to_latin, TABLE, N
 
 STATUS = {"good": "#0aac23", "warning": "#fbb315"}
-SEQ = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]   # blue ramp, 100..700
+SEQ = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"]   # blue ramp 600..100: on the black page, more = brighter
+DONE, PART = SEQ[4], SEQ[1]   # verified / partly verified (dark ink on DONE, white on PART)
 WEB = os.path.join(os.path.dirname(__file__), "web")
 
 RESOURCES = [   # links checked 2026-11-28; the community's own places come first
@@ -191,10 +192,10 @@ def book_map(st, cols=12, cell=46, gap=4):
         for r in p["records"]: kinds[r["_tier"][2]] = kinds.get(r["_tier"][2], 0) + 1
         tip = f"page {p['i']} · segment {p['seg']} · {'SOLVED' if p['solved'] else 'LEAD' if p['lead'] else 'open'} · " + \
               (", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) or "nothing tried yet") + (f" · {p['n']:,} keys tried + measurements" if p["n"] else "")
-        dark = not p["solved"] and not p["lead"] and fill in SEQ[3:]
+        ink = " dk" if p["solved"] or p["lead"] or fill in SEQ[3:] else " inv" if fill in SEQ[:3] else ""
         out.append(f'<a href="#page-{p["i"]}" data-page="{p["i"]}"><g class="cell"><title>{esc(tip)}</title>'
                    f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="4" fill="{fill}"/>'
-                   f'<text x="{x + 5}" y="{y + 14}" class="pn{" inv" if dark else ""}">{p["i"]}</text>'
+                   f'<text x="{x + 5}" y="{y + 16}" class="pn{ink}">{p["i"]}</text>'
                    f'<text x="{x + cell / 2}" y="{y + cell / 2 + 8}" class="ic" text-anchor="middle">{icon}</text></g></a>')
     out.append("</svg>")
     return "".join(out)
@@ -225,22 +226,22 @@ def tried_matrix(st):
             if cv["leads"]: fill, mark, word = STATUS["warning"], "!", "lead"
             elif frac >= 1:
                 exc = all(r["_res"].get("excludes") for r in rs if r["id"] in cv["records"])
-                fill, mark, word = (SEQ[5], "⊘", "excluded") if exc else ("var(--open)", "?", "inconclusive (too short to tell)")
-            elif frac > 0: fill, mark, word = SEQ[1], f"{100 * frac:.0f}%" if frac >= 0.01 else "<1%", "partly covered"
+                fill, mark, word = (DONE, "⊘", "excluded") if exc else ("var(--open)", "?", "inconclusive (too short to tell)")
+            elif frac > 0: fill, mark, word = PART, f"{100 * frac:.0f}%" if frac >= 0.01 else "<1%", "partly covered"
             elif cv["claimed"]: fill, mark, word = "var(--empty)", "~", "claimed (sampled only)"
             else: fill, mark, word = "var(--empty)", "", "planned (a task exists)" if planned else "not tried"
             st["cells"][word.split(" ")[0]] = st["cells"].get(word.split(" ")[0], 0) + 1
             tip = f"segment {s['k']} · {fam_summary(fam)} · {word} · {cv['covered']:,} of {n:,} keys verified" + (f" · {len(rs)} records" if rs else "")
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if planned and not rs else ""
             out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
-                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == SEQ[5] else " dk" if fill in (SEQ[1], STATUS["warning"]) else ""}">{esc(mark)}</text></g>')
+                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""}">{esc(mark)}</text></g>')
     out.append("</svg>")
     return "".join(out)
 
 
 def shard_grid(cp, cell=12, gap=3, cols=25):
     n = len(cp["shards"]); rows = math.ceil(n / cols); W = min(n, cols) * (cell + gap); H = rows * (cell + gap)
-    fill = {"done": SEQ[5], "part": SEQ[1], "open": "var(--empty)", "lead": STATUS["warning"]}
+    fill = {"done": DONE, "part": PART, "open": "var(--empty)", "lead": STATUS["warning"]}
     word = {"done": "verified", "part": "partly verified", "open": "open: take it", "lead": "LEAD"}
     out = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" class=shards role="img" aria-label="shards">']
     for j, s in enumerate(cp["shards"]):
@@ -249,8 +250,8 @@ def shard_grid(cp, cell=12, gap=3, cols=25):
     out.append("</svg>"); return "".join(out)
 
 
-def dep_matrix(st, cell=13):
-    ts = st["tasks"]; n = len(ts); lab = 200
+def dep_matrix(st, cell=16):
+    ts = st["tasks"]; n = len(ts); lab = 240
     W, H = lab + n * cell + 10, lab + n * cell + 10
     out = [f'<svg class=matrix viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Task dependency matrix">']
     for i, t in enumerate(ts):
@@ -265,7 +266,7 @@ def dep_matrix(st, cell=13):
                 out.append(f'<g><title>{esc(tip)}</title><rect x="{x + 1}" y="{y + 1}" width="{cell - 2}" height="{cell - 2}" rx="2" fill="{fill}"/>'
                            + (f'<text x="{x + cell / 2}" y="{y + cell - 3}" text-anchor="middle" class="mi">✓</text>' if done else "") + "</g>")
             elif j > i and t["id"] in ts[j].get("depends_on", []):
-                out.append(f'<g><title>{esc(ts[j]["id"] + " uses " + t["id"])}</title><rect x="{x + 3}" y="{y + 3}" width="{cell - 6}" height="{cell - 6}" rx="2" fill="{SEQ[4]}"/></g>')
+                out.append(f'<g><title>{esc(ts[j]["id"] + " uses " + t["id"])}</title><rect x="{x + 3}" y="{y + 3}" width="{cell - 6}" height="{cell - 6}" rx="2" fill="{SEQ[3]}"/></g>')
             elif j > i:
                 out.append(f'<rect x="{x + cell / 2 - 1}" y="{y + cell / 2 - 1}" width="2" height="2" fill="var(--grid)"/>')
     out.append("</svg>")
@@ -294,10 +295,88 @@ def page_data(st):
                      "label": r["_tier"][2], "summary": summary(r), "author": r.get("author"), "date": r.get("date"),
                      "proof": R.proof_id(r)[:16], "notes": r.get("notes", ""), "agent": r.get("agent", ""), "model": r.get("model", "")})
     return {"source": {"url": src["url"], "sha256": src["sha256"], "rune_hash": R.output_hash(c.runes), "n": len(c.runes)},
-            "runes": [[g, lat[0]] for g, _, lat in TABLE],
+            "runes": [[g, lat[0], pr, list(lat)] for g, pr, lat in TABLE],
             "pages": [p["span"] for p in st["pages"]], "page_seg": [p["seg"] for p in st["pages"]],
             "segments": [s["span"] for s in st["segs"]], "lines": c.line_start, "words": sorted(c.word_start),
             "plain": plain, "records": recs}
+
+
+def number_sections(page):
+    """Section k carries the k-th rune of the Gematria Primus and its prime (2, 3, 5, 7, ...), as the book counts."""
+    k = iter(range(N))
+    def tag(m):
+        i = next(k); return f"{m.group(0)}<span class=secno aria-hidden=true><span class=rn>{TABLE[i][0]}</span>{TABLE[i][1]}</span>"
+    return re.sub(r"<section id=\w+>", tag, page)
+
+
+def futhorc():
+    """The 29 runes with their primes: the alphabet itself (not text from the book)."""
+    return ("<div class=futhorc aria-label='The Gematria Primus: 29 runes and their primes'>"
+            + "".join(f"<span><b>{g}</b><i>{p}</i></span>" for g, p, _ in TABLE) + "</div>")
+
+
+def library():
+    """The tools every record is made of, listed from the code itself: ops, streams, statistics, judges."""
+    def doc(f): return " ".join((f.__doc__ or "").split())
+    streams = "<h3>Key streams</h3><table class=lib><tr><th>stream</th><th>first terms (mod 29 when used)</th></tr>"
+    for name, g in T.STREAMS.items():
+        it = g(); streams += f"<tr><td><code>{name}</code></td><td><code>{', '.join(str(next(it)) for _ in range(10))}, …</code></td></tr>"
+    streams += "</table>"
+    H = ["<section id=library><h2>The library</h2><p class=muted>Every record is built from these tools and nothing else, so "
+         "a result means the same thing on every machine. This list is generated from the code. A new tool joins the same way a "
+         "record does, by pull request, but a person reviews it (see <a href=#contribute>Contribute</a>).</p>",
+         "<div class=libgrid><div><h3>Gematria Primus calculator</h3><p class='muted small'>Type Latin letters or runes. Readings "
+         "are matched longest first (ING, NG, TH, EO, OE, AE, IA/IO, EA), Q becomes C, as in <code>olp/runes.py</code>.</p>"
+         "<input id=gp-in class=gpin value='DIVINITY' aria-label='Latin letters or runes'><div id=gp-out class=gpout></div></div><div>"
+         + streams + "</div></div><h3>Operations</h3><p class='muted small'>What a recipe can do to runes. Each costs bits: naming the op is "
+         f"log2 {len(T.OPS)}, and each parameter is charged as listed.</p><table class=lib><tr><th>op</th><th>does</th><th>parameters</th><th>costs</th></tr>"]
+    for name, f in T.OPS.items():
+        H.append(f"<tr><td><code>{name}</code></td><td>{codify(doc(f))}</td><td><code>{esc(', '.join(sorted(T.PARAMS[name])) or '-')}</code></td>"
+                 f"<td class=small>{esc(BT.COST[name])}</td></tr>")
+    H.append(f"<tr><td><code>literal</code></td><td>Rule shared by <code>vigenere</code> and <code>stream</code>: these cipher runes or "
+             f"positions are copied as they are and skip the key.</td><td><code>runes | positions</code></td><td class=small>{esc(BT.COST['literal'])}</td></tr></table>")
+    H.append("</table><div class=libgrid><div><h3>Statistics</h3><table class=lib><tr><th>statistic</th><th>measures</th></tr>")
+    for name, f in STS.STATS.items():
+        H.append(f"<tr><td><code>{name}</code></td><td>{codify(doc(f))}</td></tr>")
+    H.append("</table></div><div><h3>Judges</h3><table class=lib><tr><th>test</th><th>asks</th></tr>"
+             "<tr><td><code>score</code></td><td>Is the output more English-like than random runes, after paying for every bit of the recipe? (trigram model, threshold 10<sup>-6</sup>)</td></tr>"
+             "<tr><td><code>words</code></td><td>Do dictionary words land in the transcription's fixed word slots more often than chance? Required for a solution.</td></tr>"
+             f"<tr><td><code>power</code></td><td>Would real English of this length have stood out? A dead end excludes only if at least {int(P.EXCLUDES * 100)}% would.</td></tr>"
+             "<tr><td><code>family</code></td><td>Numbers every member of a search, so anyone can replay all of it, or one shard.</td></tr>"
+             "</table><p class='muted small'>Details and their limits: <code>docs/VERIFICATION.md</code>.</p></div></div></section>")
+    return "".join(H)
+
+
+def contribute():
+    ways = [
+        ("No code · 5 minutes", "Bring an idea", "Something from the Discord, a paper, a hunch. Open an issue with the “Task proposal” "
+         "template; once it is written down precisely it becomes a task anyone can run."),
+        ("One command · about 30 s", "Run a brute-force shard", "Copy a command from <a href=#brute>Brute force</a>, run it, open a "
+         "pull request with the file it writes. CI replays it."),
+        ("Your agent's tokens", "Take a task", "Give your agent <code>AGENTS.md</code> and a prompt from <a href=#tasks>Tasks</a>. "
+         "It reports back a record, and a verified dead end counts."),
+        ("Careful eyes", "Replay and read", "Run <code>bin/olp check</code> on someone's pull request and say what you got; read a "
+         "claimed solution as English. That is the last rung of the ladder, and only people can do it."),
+        ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. A rune that differs from the page "
+         "images is worth an issue, with the page and the position (the reader shows positions on hover)."),
+        ("Code", "Contribute a tool", "A new op, statistic, key stream, or a faster search. Accepted when it meets the bar below, then "
+         "it appears in <a href=#library>the library</a> for everyone."),
+    ]
+    H = ["<section id=contribute><h2>Ways to contribute</h2><p class=muted>Pick by the time and skills you have. Credit is the "
+         "pull request's author; there is no leaderboard.</p><div class=ways>"]
+    for when, what, how in ways:
+        H.append(f"<div><span class=when>{esc(when)}</span><b>{esc(what)}</b><p>{how}</p></div>")
+    H.append("</div><div class=bar-tool><h3>The bar for a new tool</h3><ol>"
+             "<li><b>Plain and repeatable.</b> Python standard library only, deterministic: the same input gives the same output everywhere.</li>"
+             "<li><b>Known answer.</b> It comes with a test whose answer was worked out by hand or by an independent program.</li>"
+             "<li><b>Nothing else moves.</b> All nine solved sections still reproduce, and both calibration tests still pass.</li>"
+             "<li><b>It pays for itself.</b> A new op names its bit cost in <code>olp/bits.py</code>. An op with free parameters would let "
+             "noise look like English, so this is checked first.</li>"
+             "<li><b>Faster means identical.</b> A faster search gives the same best member, the same score and the same proof id on "
+             "every existing record.</li></ol><p class='muted small'>Open an issue with the “Tool proposal” template first, so two "
+             "people do not build the same thing. Library pull requests are always read by a person: their own checks ran with their own "
+             "code, so they prove nothing until someone has read it.</p></div></section>")
+    return "".join(H)
 
 
 def build(d):
@@ -313,7 +392,7 @@ def build(d):
     data = json.dumps(page_data(st), separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     H = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
          f"<title>open-liber-primus</title><style>{css}</style><body>",
-         "<header class=hero><div class=wrap><p class=eyebrow>Cicada 3301 · Liber Primus</p><h1>open-liber-primus</h1>"
+         "<header class=hero><div class=wrap><p class=eyebrow>Liber Primus · an open, verifiable record · not affiliated with Cicada 3301</p><h1>open-liber-primus</h1>"
          "<p class=lede>One shared, machine-checked record of the work on the Liber Primus: what is solved, what was tried and "
          "ruled out, and what is still open. Anyone can point an AI agent here, donate some tokens, and bring back a result "
          "every other contributor can re-verify on their own machine in seconds.</p>"
@@ -323,9 +402,9 @@ def build(d):
          f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
          f"<div class=tile><b>{cells.get('excluded', 0)}</b><span>method × section pairs ruled out (exact form)</span></div>"
          f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
-         "</div></div></header>",
+         "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
-         "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#resources>Resources</a>"
+         "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#resources>Resources</a>"
          "<a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
          # --- book
          "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click one to read its "
@@ -335,7 +414,7 @@ def build(d):
          f"<span><i class=sw style='background:{STATUS['good']}'></i>✓ solved</span>"
          f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span>"
          "<span><i class=sw style='background:var(--empty)'></i>nothing tried</span>"
-         f"<span><i class=sw style='background:{SEQ[1]}'></i><i class=sw style='background:{SEQ[3]}'></i><i class=sw style='background:{SEQ[6]}'></i>"
+         f"<span><i class=sw style='background:{SEQ[0]}'></i><i class=sw style='background:{SEQ[2]}'></i><i class=sw style='background:{SEQ[5]}'></i>"
          "verified work on the page (keys tried + measurements, log scale)</span></div>",
          "<div class=bookgrid><div>", book_map(st), "</div><div id=reader class=reader><p class=muted>Pick a page. Your browser "
          "fetches the pinned transcription from GitHub and checks its sha256 before showing a single rune; the transcription is "
@@ -344,9 +423,9 @@ def build(d):
          "<section id=tried><h2>What has been tried</h2><p class=muted>Each row is a family of keys, each column an unsolved "
          "section. A cell says how much of that family is covered by verified searches there, and what the result means.</p>"
          "<div class=legend>"
-         f"<span><i class=sw style='background:{SEQ[5]}'></i>⊘ excluded: every key of exactly this form tried, and the search was strong enough to see English</span>"
+         f"<span><i class=sw style='background:{DONE}'></i>⊘ excluded: every key of exactly this form tried, and the search was strong enough to see English</span>"
          "<span><i class=sw style='background:var(--open)'></i>? inconclusive: every key tried, but the section is too short to tell</span>"
-         f"<span><i class=sw style='background:{SEQ[1]}'></i>% partly covered (brute force in progress)</span>"
+         f"<span><i class=sw style='background:{PART}'></i>% partly covered (brute force in progress)</span>"
          "<span><i class='sw dash'></i>planned: a task exists</span>"
          f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span></div>",
          "<div class=scroll>", st["tried_svg"], "</div></section>",
@@ -365,7 +444,7 @@ def build(d):
                  + (f"<span class='badge t-lead'>! lead</span>" if cp["leads"] else "")
                  + (f"<span class='muted small'>{len(cp['claimed'])} sampled, not counted</span>" if cp["claimed"] else "")
                  + f"</div><button class=copy title='bin/olp shard {esc(t['id'])}' data-copy='bin/olp shard {esc(t['id'])}'>copy command</button></div>")
-    H.append(f"</div><div class=legend><span><i class=sw style='background:{SEQ[5]}'></i>shard verified</span><span><i class=sw style='background:{SEQ[1]}'></i>partly</span>"
+    H.append(f"</div><div class=legend><span><i class=sw style='background:{DONE}'></i>shard verified</span><span><i class=sw style='background:{PART}'></i>partly</span>"
              f"<span><i class=sw style='background:var(--empty)'></i>open: take it</span><span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span>"
              "<span><code>bin/olp shard &lt;task&gt;</code> picks an open shard at random and prints the command that runs it</span></div>")
     H.append("<p class=muted>Speed: about 0.5 µs per key per rune in plain Python, so one shard is about 25 s. Every 4-rune "
@@ -446,6 +525,7 @@ def build(d):
                  + (f"<div class=note>{esc(r['notes'])}</div>" if r.get("notes") else "")
                  + f"</td><td>{esc(r.get('author', ''))}</td><td><code title='bin/olp check {esc(r['_file'])}'>{R.proof_id(r)[:12]}</code></td></tr>")
     H.append("</tbody></table></div></section>")
+    H.append(library())
     # --- resources
     H.append("<section id=resources><h2>Resources</h2><p class=muted>This project only keeps the verifiable record; the "
              "community, the history and the ideas live here.</p><div class=res>")
@@ -456,20 +536,13 @@ def build(d):
         H.append("</div>")
     H.append("</div></section>")
     # --- contribute
-    H.append("<section id=contribute><h2>Contribute</h2><div class=steps>"
-             "<div><b>1 · Point an agent</b><p>Give your agent <code>AGENTS.md</code> and a task (copy a prompt above). It works "
-             "on your machine and your token budget.</p></div>"
-             "<div><b>2 · It writes a record</b><p>A solution, a search (a dead end counts), a shard of a brute force, or a "
-             "measurement, made with <code>bin/olp</code>. It must say VERIFIED locally.</p></div>"
-             "<div><b>3 · Open a pull request</b><p>CI re-checks it with the code already on main, so a pull request cannot vouch "
-             "for itself. A person merges; credit is the pull request's author. No leaderboard.</p></div>"
-             "<div><b>4 · Bring ideas</b><p>An idea the tools can't test yet goes in an issue (template “Task proposal”): new ops "
-             "and statistics are reviewed library changes.</p></div></div></section></main>"
-             "<footer class=wrap><p class=muted>open-liber-primus · plain Python standard library · this page is built by "
-             "<code>bin/olp site</code> from the records. It carries no runes and no plaintext: the reader fetches the pinned "
+    H.append(contribute() + "</main>"
+             "<footer class=wrap><p class=muted>open-liber-primus is an independent community project, not affiliated with or endorsed by "
+             "Cicada 3301. Plain Python standard library; this page is built by "
+             "<code>bin/olp site</code> from the records. It carries no text of the book, in runes or plaintext: the reader fetches the pinned "
              "transcription and applies each verified solution's key offsets in your browser.</p></footer>"
              f"<script id=olp-data type=application/json>{data}</script><script>{js}</script></body></html>")
-    open(os.path.join(d, "index.html"), "w", encoding="utf-8").write("\n".join(H))
+    open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(number_sections("\n".join(H)))
     json.dump({"segments": [{"segment": s["k"], "pages": s["pages"], "span": s["span"], "solved": bool(s["solved"]),
                              "records": [r["id"] for r in s["records"]]} for s in st["segs"]],
                "tasks": [{k: v for k, v in t.items() if not k.startswith("_")} | {"done_by": t["_done_by"]}

@@ -122,6 +122,40 @@
   }
   for (const c of [fk, ft, fs, fq]) if (c) c.addEventListener("input", filter);
 
+  // Gematria Primus calculator: the same reading rule as olp/runes.py from_latin (longest reading first, qu -> cw, q -> c)
+  const READ = D.runes.flatMap(([, , , rs], i) => rs.map(r => [r, i])).sort((x, y) => y[0].length - x[0].length);
+  const isPrime = n => { if (n < 2) return false; for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; };
+  function fromText(word) {
+    const out = [];
+    for (const ch of word) if (IDX.has(ch)) out.push(IDX.get(ch));
+    if (out.length) return out;
+    const s = word.toLowerCase().replace(/[^a-z]/g, "").replace(/qu/g, "cw").replace(/q/g, "c");
+    for (let k = 0; k < s.length;) {
+      const m = READ.find(([r]) => s.startsWith(r, k));
+      if (!m) return null; out.push(m[1]); k += m[0].length;
+    }
+    return out;
+  }
+  const gin = $("#gp-in"), gout = $("#gp-out");
+  function gematria() {
+    if (!gin || !gout) return;
+    const words = gin.value.split(/[\s\-.•·]+/).filter(Boolean).map(w => [w, fromText(w)]);
+    const box = el("div", "gpwords"); let all = [];
+    for (const [w, idx] of words) {
+      if (!idx) { box.append(el("span", "err", `no rune reading for “${w}”`)); continue; }
+      const sum = idx.reduce((t, i) => t + D.runes[i][2], 0); all = all.concat(idx);
+      const c = el("div", "gpw");
+      c.append(el("span", "r", idx.map(i => D.runes[i][0]).join("")), el("span", "l", idx.map(i => LAT[i]).join("·")),
+               el("span", "s", `Σ ${sum}${isPrime(sum) ? " · prime" : ""}`));
+      box.append(c);
+    }
+    const total = all.reduce((t, i) => t + D.runes[i][2], 0);
+    const sum = el("div", "gpsum");
+    sum.innerHTML = all.length ? `<b>${all.length}</b> runes · indices <b>${all.join(" ")}</b><br>prime sum <b>${total}</b>${isPrime(total) ? " (prime)" : ""} · mod 29 <b>${total % 29}</b> · as a Vigenère key: <code>${JSON.stringify({ op: "vigenere", key: all })}</code>` : "";
+    gout.replaceChildren(box, sum);
+  }
+  if (gin) { gin.addEventListener("input", gematria); gematria(); }
+
   // copy buttons
   document.addEventListener("click", e => {
     const b = e.target.closest("button.copy"); if (!b) return;

@@ -16,7 +16,9 @@ English of that length. See `docs/VERIFICATION.md`.
 
 **The site** (`bin/olp site`; GitHub Pages once the repository is public): a page reader that fetches the pinned
 transcription in the browser and checks its sha256, a map of what has been tried on each section, brute-force
-progress shard by shard, tasks with copyable agent prompts, every record, and community resources.
+progress shard by shard, tasks with copyable agent prompts, every record, the library (every op, key stream,
+statistic and test, listed from the code, with a Gematria Primus calculator), community resources, and the ways to
+contribute, including the bar a new tool must meet (issue template "Tool proposal").
 
 ## Quick start
     bin/olp fetch                              # pinned transcription, sha256-checked (stdlib Python only)

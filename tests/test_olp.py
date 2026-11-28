@@ -161,5 +161,26 @@ class Tasks(unittest.TestCase):
             if t["kind"] == "search": self.assertGreater(F.size(t["family"]), 0)
             for d in t.get("depends_on", []): self.assertLess(pos[d], pos[t["id"]])
 
+class Library(unittest.TestCase):
+    def test_every_tool_is_documented_and_charged(self):
+        """The site's library list is generated from these, and an op nobody pays for would let noise look like English."""
+        from olp import bits as BT, stats as STS
+        for name, f in T.OPS.items():
+            self.assertTrue((f.__doc__ or "").strip(), f"op {name} has no docstring")
+            self.assertIn(name, BT.COST, f"op {name} has no entry in bits.COST")
+            self.assertIn(name, T.PARAMS)
+        for name, f in STS.STATS.items(): self.assertTrue((f.__doc__ or "").strip(), f"statistic {name} has no docstring")
+
+    def test_site_carries_no_text_of_the_book(self):
+        import tempfile
+        from olp import site
+        with tempfile.TemporaryDirectory() as d:
+            site.build(d); page = open(os.path.join(d, "index.html"), encoding="utf-8").read()
+        runes = "".join(r for r, _, _ in __import__("olp.runes", fromlist=["TABLE"]).TABLE)
+        self.assertEqual(set(re.findall(f"[{runes}]{{3,}}", page)) - {"ᛚᛁᛒᛖᚱ", "ᛈᚱᛁᛗᚢᛋ"}, set())   # only the title watermark
+        c = corpus.load()
+        out = T.apply([{"op": "atbash"}], c.runes[:60], list(range(60)))   # segment 0's opening, decrypted
+        self.assertNotIn(to_latin(out).upper()[:20], page.upper())
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

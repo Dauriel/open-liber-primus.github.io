@@ -7,6 +7,12 @@ from .transforms import OPS, STREAMS
 L29 = math.log2(N)
 def _int(k): return 2 * math.log2(abs(int(k)) + 2)        # self-delimiting integer, ~2 log2 k bits
 
+COST = {   # the charge of each op in words, shown on the site; keep it next to the code that computes it
+    "atbash": "the op name only", "reverse": "the op name only",
+    "shift": "+ log2 29 for k + 1 for the mode", "vigenere": "+ log2 29 per key rune + the key length + 1 for the mode",
+    "stream": "+ which stream + the skip + 1 for the mode",
+    "literal": "+ log2 29 per literal rune, or log2(region length) per literal position"}
+
 def recipe_bits(steps, region_len):
     b = 0.0
     for s in steps:

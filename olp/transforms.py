@@ -48,19 +48,25 @@ def _cycle(key):
             yield from key
     return g
 
-def op_atbash(runes, positions, step):            # x -> 28 - x  ("invert gematria")
+def op_atbash(runes, positions, step):
+    """x -> 28 - x: read the rune table backwards (“invert the gematria”)."""
     return [N - 1 - x for x in runes]
 
-def op_shift(runes, positions, step):             # x -> x - k (mode sub) or x + k (mode add)
+def op_shift(runes, positions, step):
+    """x -> x - k (mode sub, the default) or x + k (mode add), mod 29: a Caesar shift along the rune table."""
     k = int(step["k"]) % N
     return [(x - k if step.get("mode", "sub") == "sub" else x + k) % N for x in runes]
 
-def op_vigenere(runes, positions, step):          # repeating key of rune indices
+def op_vigenere(runes, positions, step):
+    """A repeating key of rune indices, subtracted (or added) rune by rune; runes selected by `literal` are copied and
+    do not use up a key rune."""
     key = [int(v) % N for v in step["key"]]
     if not key: raise ValueError("vigenere: empty key")
     return _keyed(runes, positions, _cycle(key), step)
 
-def op_stream(runes, positions, step):            # key stream from a named generator, optionally offset
+def op_stream(runes, positions, step):
+    """A key stream from a named number sequence (see STREAMS), mod 29, optionally starting `skip` terms in; obeys
+    `literal` like vigenere."""
     name = step["name"]
     if name not in STREAMS: raise ValueError(f"unknown stream {name}")
     skip = int(step.get("skip", 0))
@@ -71,6 +77,7 @@ def op_stream(runes, positions, step):            # key stream from a named gene
     return _keyed(runes, positions, g, step)
 
 def op_reverse(runes, positions, step):
+    """Read the region backwards."""
     return runes[::-1]
 
 OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse}

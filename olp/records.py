@@ -18,8 +18,10 @@ kind "search":      family, size, best {index, score}, outcome "dead_end" | "lea
                     "dead_end" | "lead": the member with the most letter-frequency structure (olp/structure.py; ties
                     go to the lowest index) and whether it is significant. A STRUCTURE LEAD is language-independent:
                     it never closes a task, is never merged without a person, and is never a solution.
-kind "measurement": statistic, params, value, optional null {"shuffles": K, "tail": "high"|"low", "p_value": p}
-                    (p = share of seeded shuffles of the region at least as extreme, add-one smoothed).
+kind "measurement": statistic, params, value, optional null {"shuffles": K, "tail": "high"|"low", "p_value": p,
+                    optional "model": "shuffle" (default) | "uniform"}: p = share of K seeded shuffles of the region
+                    (or, with "uniform", of K seeded random-rune sequences of the same length) at least as extreme,
+                    add-one smoothed. Shuffles keep the frequencies, so frequency statistics need "uniform".
 The proof id of a record is the sha256 of its verifiable fields in canonical JSON; anyone can recompute it."""
 import hashlib, json, math, os, random
 from . import corpus, transforms, score as S, bits as B, family as F, stats as ST, words as W, power as P, structure as SG
@@ -163,10 +165,13 @@ def search_bits(fam, i, n):
 def null_p(rec, f, r, pos, c):
     """Share of seeded shuffles of the region whose statistic is at least as extreme (add-one smoothed).
     The seed is the proof id with p_value blanked, so the claimed p cannot steer its own check."""
-    nl = rec["null"]; K = int(nl["shuffles"]); v = f(r, pos, c, rec["params"])
+    nl = rec["null"]; K = int(nl["shuffles"]); v = f(r, pos, c, rec["params"]); model = nl.get("model", "shuffle")
+    if model not in ("shuffle", "uniform"): raise ValueError("null model must be shuffle or uniform")
     seed = proof_id({**rec, "null": {**nl, "p_value": None}}); rng = random.Random(seed); hits = 0
     for _ in range(K):
-        s = r[:]; rng.shuffle(s); w = f(s, pos, c, rec["params"])
+        if model == "uniform": s = [rng.randrange(29) for _ in r]
+        else: s = r[:]; rng.shuffle(s)
+        w = f(s, pos, c, rec["params"])
         hits += (w >= v) if nl["tail"] == "high" else (w <= v)
     return (hits + 1) / (K + 1)
 

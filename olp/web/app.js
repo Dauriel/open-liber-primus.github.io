@@ -210,31 +210,68 @@
         if ((t / DAY) % step === 0) tick.append(el("span", null, new Date(t).toISOString().slice(5, 10)));
         inner.append(tick);
       }
+      if (pxPerDay > 400) {                                                  // zoomed in: hour ticks, labelled every 1, 3 or 6 h
+        const H = 36e5, every = pxPerDay > 2400 ? 1 : pxPerDay > 1000 ? 3 : 6;
+        const from = Math.max(t0, (box.scrollLeft / W) * (t1 - t0) + t0 - DAY), to = Math.min(t1, from + 3 * DAY + box.clientWidth / pxPerDay * DAY);
+        for (let t = Math.ceil(from / H) * H; t <= to; t += H) {
+          if (t % DAY === 0) continue;
+          const hr = new Date(t).getUTCHours(), lab = hr % every === 0;
+          const tick = el("div", "tltick" + (lab ? " hour" : "")); tick.style.left = x(t) + "px";
+          if (lab) tick.append(el("span", null, String(hr).padStart(2, "0") + ":00"));
+          inner.append(tick);
+        }
+      }
       const now_ = el("div", "tlnow"); now_.style.left = x(now) + "px"; now_.title = "now"; inner.append(now_);
       const lanes = [];                                                      // stack dots that would overlap
       for (const s of subs) {
         const px = x(s.t); let lane = lanes.findIndex(e => px - e > 16); if (lane < 0) { lane = lanes.length; lanes.push(0); }
         lanes[lane] = px;
-        const a = el("a", "tldot"); a.href = `https://github.com/${data.repo}/pull/${s.pr}`; a.target = "_blank"; a.rel = "noopener";
+        const a = el("button", "tldot"); a.type = "button"; a.onclick = e => { if (!moved) pop(s, a); };
         a.style.left = px + "px"; a.style.bottom = (34 + lane * 18) + "px";
-        a.title = `#${s.pr} ${s.title} · ${s.author} · ${s.time.slice(0, 16).replace("T", " ")}` + (s.records.length ? ` · ${s.records.length} record${s.records.length > 1 ? "s" : ""}` : "");
+        a.title = `#${s.pr} ${s.title} · ${s.author} · ${new Date(s.t).toISOString().slice(0, 16).replace("T", " ")} UTC` + (s.records.length ? ` · ${s.records.length} record${s.records.length > 1 ? "s" : ""}` : "");
         a.setAttribute("aria-label", a.title); inner.append(a);
       }
-      info.textContent = `${subs.length} merged pull request${subs.length > 1 ? "s" : ""} since ${subs[0].date}`;
+      info.textContent = `${subs.length} merged pull request${subs.length > 1 ? "s" : ""} since ${subs[0].date} · times in UTC`;
     }
-    function zoom(f) {
-      const mid = (box.scrollLeft + box.clientWidth / 2) / inner.offsetWidth;
-      pxPerDay = Math.min(2000, Math.max(2, pxPerDay * f)); draw();
-      box.scrollLeft = mid * inner.offsetWidth - box.clientWidth / 2;
+    // Click a dot: a small box with the submission, its records, and a link to the pull request on GitHub.
+    let tip = null;
+    function closePop() { if (tip) { tip.remove(); tip = null; } }
+    function pop(s, dot) {
+      closePop(); tip = el("div", "tlpop"); tip.setAttribute("role", "dialog");
+      const head = el("div", "tlpophead"); head.append(el("b", null, `#${s.pr} ${s.title}`));
+      const x = el("button", "tlclose", "×"); x.setAttribute("aria-label", "close"); x.onclick = closePop; head.append(x);
+      tip.append(head, el("div", "muted small", `by ${s.author} · ${new Date(s.t).toISOString().slice(0, 16).replace("T", " ")} UTC`));
+      if (s.records.length) {
+        const ul = el("div", "tlrecs"); ul.append(el("span", "muted small", s.records.length > 1 ? "records added:" : "record added:"));
+        for (const r of s.records.slice(0, 6)) { const l = el("a", null, r); l.href = `records/?shards=1&q=${encodeURIComponent(r)}`; ul.append(l); }
+        if (s.records.length > 6) ul.append(el("span", "muted small", `and ${s.records.length - 6} more`));
+        tip.append(ul);
+      }
+      const gh = el("a", "tlgh", "View on GitHub ↗"); gh.href = `https://github.com/${data.repo}/pull/${s.pr}`; gh.target = "_blank"; gh.rel = "noopener";
+      tip.append(gh); document.body.append(tip);
+      const r = dot.getBoundingClientRect(), w = tip.offsetWidth;
+      tip.style.left = Math.max(8, Math.min(window.scrollX + r.left + r.width / 2 - w / 2, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
+      tip.style.top = (window.scrollY + r.top - tip.offsetHeight - 10) + "px";
     }
-    $("#tl-in").onclick = () => zoom(1.6); $("#tl-out").onclick = () => zoom(1 / 1.6);
+    document.addEventListener("click", e => { if (tip && !tip.contains(e.target) && !e.target.closest(".tldot")) closePop(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+    box.addEventListener("scroll", closePop);
+    function fit(ta, tb) {                                                   // show [ta, tb] across the whole box
+      const span = Math.max(tb - ta, 2 * 36e5);                              // at least 2 hours wide
+      pxPerDay = Math.min(200000, box.clientWidth * 0.9 / (span / DAY)); draw();
+      box.scrollLeft = (ta - span * 0.05 - t0) / (t1 - t0) * inner.offsetWidth;
+    }
+    const recent = () => { fit(subs[Math.max(0, subs.length - 10)].t, Math.max(now, subs[subs.length - 1].t)); pick("#tl-recent"); };
+    const whole = () => { fit(t0, t1); pick("#tl-all"); };
+    function pick(id) { for (const b of document.querySelectorAll(".tlbtn")) b.classList.toggle("on", "#" + b.id === id); }
+    $("#tl-recent").onclick = recent; $("#tl-all").onclick = whole;
     let drag = null, moved = false;                                          // drag to pan; a drag is not a click
     box.addEventListener("pointerdown", e => { drag = { x: e.clientX, s: box.scrollLeft }; moved = false; });
     window.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) moved = true; box.scrollLeft = drag.s - dx; });
     window.addEventListener("pointerup", () => { drag = null; });
     box.addEventListener("click", e => { if (moved) { e.preventDefault(); moved = false; } }, true);
-    box.addEventListener("keydown", e => { if (e.key === "+" || e.key === "=") zoom(1.6); if (e.key === "-") zoom(1 / 1.6); });
-    draw(); box.scrollLeft = inner.offsetWidth;                              // start at today
+    let rt; box.addEventListener("scroll", () => { if (pxPerDay > 400) { clearTimeout(rt); rt = setTimeout(() => { const sl = box.scrollLeft; draw(); box.scrollLeft = sl; }, 120); } });
+    recent();                                                                // start on the last 10
   })();
 
   // Gematria Primus calculator: the same reading rule as olp/runes.py from_latin (longest reading first, qu -> cw, q -> c)

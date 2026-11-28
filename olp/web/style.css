@@ -158,7 +158,7 @@ svg a .lnk{fill:var(--accent);text-decoration:underline}
 .focus{border:1px solid var(--accent2);border-radius:4px;padding:.4rem 1.1rem .9rem;margin:.4rem 0 1rem;background:var(--raised)}
 .focus h3{margin:.6rem 0 .4rem}.focus td{font-size:15px}svg a{cursor:pointer}
 .t-structure{background:transparent;color:var(--warn);border-color:var(--warn)}
-.tlbar{display:flex;gap:.4rem;align-items:center;margin:.6rem 0}.tlbar .copy{min-width:2.2rem;font-size:16px;line-height:1.2}
+.tlbar{display:flex;gap:.4rem;align-items:center;margin:.6rem 0}.tlbar .tlbtn.on{background:var(--accent);color:var(--ink)}
 .timeline{position:relative;height:150px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:4px;background:var(--raised);cursor:grab;user-select:none;touch-action:pan-y}
 .timeline:active{cursor:grabbing}.tlinner{position:relative;height:100%}
 .tlaxis{position:absolute;left:0;right:0;bottom:26px;border-top:1px solid var(--grid)}
@@ -168,3 +168,11 @@ svg a .lnk{fill:var(--accent);text-decoration:underline}
 .tldot{position:absolute;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:#6aabf1;border:2px solid var(--raised);box-shadow:0 0 0 1px #6aabf1}
 .tldot:hover,.tldot:focus{background:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 table.subs td{font-size:15px}
+.stattab td,.stattab th{padding:.4rem .6rem}.statchart{margin:1rem 0 .6rem;max-width:760px}.statchart h3{font-size:1rem}
+.bars g:hover rect+rect{fill:var(--accent)}.across .col:hover rect:first-child{fill:rgba(255,255,255,.04)}
+.tltick.hour{height:6px;background:var(--muted)}.tltick.hour span{color:#77736b}
+button.tldot{padding:0;cursor:pointer}
+.tlpop{position:absolute;z-index:20;max-width:340px;min-width:220px;background:#141412;border:1px solid var(--accent2);border-radius:4px;padding:.6rem .8rem .7rem;box-shadow:0 6px 24px rgba(0,0,0,.6);font-size:14.5px}
+.tlpophead{display:flex;gap:.6rem;align-items:flex-start;justify-content:space-between}.tlpophead b{font-size:15px;word-break:break-word}
+.tlclose{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0 .1rem}.tlclose:hover{color:#fff}
+.tlrecs{display:flex;flex-wrap:wrap;gap:.2rem .6rem;margin:.4rem 0;font:13px var(--mono)}.tlgh{font-size:13.5px}

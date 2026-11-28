@@ -2,7 +2,9 @@
 
   fetch                         download and sha256-check the pinned corpus
   show REGION [RECIPE]          decrypt a region with a recipe (JSON or @file) and print text + evidence
-  measure STAT REGION [PARAMS] [--null K high|low] [--out FILE]   compute a statistic (and a shuffle null)
+  measure STAT REGION [PARAMS] [--null K high|low] [--null-model uniform] [--out FILE]
+                                compute a statistic, and optionally a null: shuffles of the region (default) or
+                                random runes of the same length (needed for frequency statistics)
   measure --task ID [--out FILE]                       the same, with the statistic, region, params and null of a task
   search FAMILY REGION [--range LO HI] [--out FILE]   run the members of a family (JSON or @file) and report the best
   search --task ID [--range LO HI] [--out FILE]        the same, with the family and region of a search task
@@ -104,11 +106,13 @@ def main(argv):
         print(to_latin(out)); print(json.dumps(S.evidence(out, B.recipe_bits(steps, b - a))))
         print("output_sha256", R.output_hash(out)); return 0
     if cmd == "measure":
-        null = opt(args, "--null", 2); out = opt(args, "--out"); task = opt(args, "--task")
+        null = opt(args, "--null", 2); out = opt(args, "--out"); task = opt(args, "--task"); nmodel = opt(args, "--null-model")
         if task:
             t = next(t for t in TK.load() if t["id"] == task[0] and t["kind"] == "measure")
             name, region, params = t["statistic"], t["region"], t["params"]
-            if "null" in t: null = [t["null"]["shuffles"], t["null"]["tail"]]
+            if "null" in t:
+                null = [t["null"]["shuffles"], t["null"]["tail"]]
+                if t["null"].get("model"): nmodel = [t["null"]["model"]]
         else:
             name, region = args[0], arg_json(args[1]); params = arg_json(args[2]) if len(args) > 2 else {}
         c = corpus.load(); a, b = c.span(region)
@@ -116,6 +120,7 @@ def main(argv):
         rec = {"kind": "measurement", "region": region, "statistic": name, "params": params, "value": v}
         if null:
             rec["null"] = {"shuffles": int(null[0]), "tail": null[1], "p_value": 0}
+            if nmodel and nmodel[0] != "shuffle": rec["null"]["model"] = nmodel[0]
             rec["null"]["p_value"] = R.null_p(rec, ST.STATS[name], c.runes[a:b], list(range(a, b)), c)
         if task: rec["task"] = task[0]
         print(json.dumps(rec, ensure_ascii=False))

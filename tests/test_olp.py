@@ -218,6 +218,24 @@ class Structure(unittest.TestCase):
         self.assertEqual(tier({**rec, "outcome": "dead_end", "_res": {"status": "verified"}})[0], "structure")   # its own tier
         self.assertEqual(tier({**rec, "_res": {"status": "verified"}})[0], "lead")    # an English lead outranks it
 
+class Descriptive(unittest.TestCase):
+    def test_unigram_distance_and_uniform_null(self):
+        from olp import stats as STS
+        c = corpus.load(); a, b = c.span({"segment": 3}); rng = random.Random(3)
+        flat = [rng.randrange(29) for _ in range(b - a)]; pos = list(range(b - a))
+        u = lambda r, to: STS.unigram_distance(r, pos, c, {"to": to})
+        self.assertGreater(u(c.runes[a:b], "uniform"), 10 * u(flat, "uniform"))     # a single substitution keeps English frequencies
+        r = json.load(open(os.path.join(os.path.dirname(__file__), "..", "records", "solutions", "seg01-vigenere-divinity.json")))
+        a1, b1 = c.span(r["region"]); plain = T.apply(r["recipe"], c.runes[a1:b1], list(range(a1, b1)))
+        self.assertLess(STS.unigram_distance(plain, list(range(len(plain))), c, {"to": "english"}), 0.2)
+        rec = {"id": "t", "author": "t", "kind": "measurement", "region": {"segment": 3}, "statistic": "unigram_distance",
+               "params": {"to": "uniform"}, "value": u(c.runes[a:b], "uniform"), "null": {"shuffles": 99, "tail": "high", "p_value": 0, "model": "uniform"}}
+        rec["null"]["p_value"] = R.null_p(rec, STS.STATS["unigram_distance"], c.runes[a:b], list(range(a, b)), c)
+        self.assertEqual(rec["null"]["p_value"], 0.01)                                  # beats all 99 random sequences
+        self.assertEqual(R.check(rec)["status"], "verified")
+        bad = copy.deepcopy(rec); bad["null"]["model"] = "astrology"
+        self.assertEqual(R.check(bad)["status"], "rejected")
+
 class Views(unittest.TestCase):
     def test_method_labels_ignore_parameters(self):
         from olp.site import method
@@ -253,6 +271,10 @@ class Library(unittest.TestCase):
             s9 = json.load(open(os.path.join(d, "records", "s", "9.json"), encoding="utf-8"))["records"]
             self.assertTrue(s9 and all(9 in x["sections"] for x in s9))
             self.assertEqual({x["id"] for x in s9}, {x["id"] for x in idx["records"] if 9 in x["sections"]})
+            stats = json.load(open(os.path.join(d, "stats", "index.json"), encoding="utf-8"))["statistics"]
+            ioc = next(x for x in stats if x["statistic"] == "ioc")["sections"]
+            self.assertTrue(all(x["random95"][0] < 1 < x["random95"][1] for x in ioc if x["random95"]))   # random runes: ioc ~ 1
+            self.assertTrue(all(x["english"] > 1.5 for x in ioc if x["english"] is not None))             # English: ~1.7-1.8
             vig = next(m for m in json.load(open(os.path.join(d, "records", "s", "10.json"), encoding="utf-8"))["methods"] if m["method"] == "vigenere")
             self.assertEqual([f["state"] for f in vig["families"]][:2], ["inconclusive", "planned"])   # 9 runes: too short; 3-rune task open
             self.assertIn('href="records/?section=10&amp;method=vigenere&amp;shards=1"', page)            # the chart box opens it

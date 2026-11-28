@@ -26,6 +26,11 @@ body:
       label: What you found
       description: Numbers, plots, observations. Negative results are welcome.
     validations: { required: true }
+  - type: input
+    id: records
+    attributes:
+      label: Records behind it
+      description: The ids of the measurement or search records your plot or claim uses (see the site's Records page). A plot is not verified; the numbers in its records are. Missing a record? `bin/olp measure ...` makes one.
   - type: textarea
     id: check
     attributes:

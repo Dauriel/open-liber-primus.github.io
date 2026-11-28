@@ -28,7 +28,8 @@ def satisfies(task, rec, status):
         if task["statistic"] != rec.get("statistic") or canon(task["params"]) != canon(rec.get("params")): return False
         if "null" in task:
             n = rec.get("null") or {}
-            return n.get("shuffles") == task["null"]["shuffles"] and n.get("tail") == task["null"]["tail"]
+            return (n.get("shuffles") == task["null"]["shuffles"] and n.get("tail") == task["null"]["tail"]
+                    and n.get("model", "shuffle") == task["null"].get("model", "shuffle"))
         return True
     return False
 

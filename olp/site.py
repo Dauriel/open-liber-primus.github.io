@@ -383,9 +383,10 @@ def last_submissions(limit=None):
 def submissions_section():
     subs = last_submissions(12)
     H = ["<section id=latest><h2>Last submissions</h2><p class=muted>Every pull request merged into the record, on a timeline: "
-         "drag it, zoom with + and −, click a dot to open its pull request. The latest are listed below. "
+         "Recent shows the last 10, All the whole history; drag to move along it, click a dot to open its pull request. "
+         "The latest are listed below. "
          f"<a href='https://github.com/{REPO}/pulls?q=is%3Apr+is%3Amerged'>All merged pull requests on GitHub →</a></p>"
-         "<div class=tlbar><button class='copy tlbtn' id=tl-out aria-label='zoom out'>−</button><button class='copy tlbtn' id=tl-in aria-label='zoom in'>+</button>"
+         "<div class=tlbar><button class='copy tlbtn on' id=tl-recent>Recent</button><button class='copy tlbtn' id=tl-all>All</button>"
          "<span id=tl-info class='muted small'></span></div><div id=timeline class=timeline tabindex=0 aria-label='Timeline of merged pull requests'></div>"]
     if not subs: return "".join(H) + "<p class=muted>None yet.</p></section>"
     H.append("<div class=scroll><table class=subs><tr><th>date</th><th>pull request</th><th>by</th><th>records added</th></tr>")
@@ -394,6 +395,169 @@ def submissions_section():
         H.append(f"<tr><td class=nowrap>{esc(x['date'])}</td><td><a href='https://github.com/{REPO}/pull/{x['pr']}'>#{x['pr']}</a> "
                  f"{esc(x['title'])}</td><td class=nowrap>{esc(x['author'])}</td><td>{recs or '<span class=muted>none</span>'}</td></tr>")
     return "".join(H) + "</table></div></section>"
+
+
+_REF = {}
+def stat_reference(name, params, n):
+    """What a scalar statistic gives on a region of n runes (a) for random runes: mean and central 95% of 200 seeded
+    samples, and (b) for English: the mean over windows of the solved plaintext (olp/power.py control text)."""
+    import random as _r
+    key = (name, R.canon(params), n)
+    if key not in _REF:
+        f = STS.STATS[name]; rng = _r.Random(f"olp-ref-{name}-{n}")
+        xs = sorted(f([rng.randrange(N) for _ in range(n)], list(range(n)), st_corpus(), params) for _ in range(120))
+        t = P.control_text(); L = len(t)
+        eng = [f([t[(o + i) % L] for i in range(n)], list(range(n)), st_corpus(), params) for o in range(0, L, max(1, L // 16))][:16]
+        _REF[key] = {"random": (sum(xs) / len(xs), xs[3], xs[116]), "english": sum(eng) / len(eng)}
+    return _REF[key]
+
+
+def st_corpus(): return corpus.load()
+
+
+def bar_chart(bars, ref=None, dots=None, w=560, h=150, label_every=1):
+    """Bars (label, value) with an optional reference line per bar (what random runes give) and reference dots
+    (what English gives). Hover a bar for its numbers."""
+    n = len(bars); mx = max([v for _, v in bars] + (ref or [0]) + (dots or [0]) + [1]); gap = 2; bw = (w - gap * (n - 1)) / n
+    y = lambda v: h - (h - 6) * v / mx
+    out = [f'<svg class=bars viewBox="0 0 {w} {h + 18}" width="100%" role="img">']
+    for i, (lab, v) in enumerate(bars):
+        x = i * (bw + gap); tip = f"{lab}: {v:,}" + (f" · random ≈ {ref[i]:.1f}" if ref else "") + (f" · English ≈ {dots[i]:.1f}" if dots else "")
+        out.append(f'<g><title>{esc(tip)}</title><rect x="{x:.1f}" y="0" width="{bw:.1f}" height="{h}" fill="transparent"/>'
+                   f'<rect x="{x:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(0.5, h - y(v)):.1f}" rx="2" fill="{SEQ[3]}"/>')
+        if ref: out.append(f'<line x1="{x - 1:.1f}" x2="{x + bw + 1:.1f}" y1="{y(ref[i]):.1f}" y2="{y(ref[i]):.1f}" stroke="var(--text)" stroke-width="2"/>')
+        if dots: out.append(f'<circle cx="{x + bw / 2:.1f}" cy="{y(dots[i]):.1f}" r="3.5" fill="{STATUS["warning"]}" stroke="var(--raised)" stroke-width="1.5"/>')
+        out.append("</g>")
+        if i % label_every == 0: out.append(f'<text x="{x + bw / 2:.1f}" y="{h + 14}" text-anchor="middle" class="ml">{esc(lab)}</text>')
+    return "".join(out) + "</svg>"
+
+
+STANDARD = [   # the descriptive statistics every section should have: (statistic, params, null args or "")
+    ("ioc", {}, ""), ("doublets", {}, "--null 999 low"), ("unigram_distance", {"to": "uniform"}, "--null 999 high --null-model uniform"),
+    ("unigram_distance", {"to": "english"}, "--null 999 low --null-model uniform"), ("frequencies", {}, ""), ("word_lengths", {}, ""),
+    ("lag_coincidences", {"lags": list(range(1, 31))}, "")]
+
+
+def stat_label(name, params):
+    return name + (" to " + params["to"] if "to" in params else "")
+
+
+def measure_cmd(k, name, params, null):
+    rid = f"seg{k:02d}-{name.replace('_', '-')}" + (f"-{params['to']}" if "to" in params else "")
+    ps = f" '{json.dumps(params)}'" if params else ""
+    return f"bin/olp measure {name} '{{\"segment\": {k}}}'{ps}{' ' + null if null else ''} --out records/measurements/{rid}.json"
+
+
+def seg_measurements(st, s):
+    return {(r["statistic"], R.canon(r["params"])): r for r in st["ok"] if r["kind"] == "measurement" and r["region"] == {"segment": s["k"]}}
+
+
+def section_stats(st, s):
+    """The statistics block of a section page: scalars against chance and English, distributions as charts, and the
+    commands for the standard statistics this section still lacks."""
+    k = s["k"]; a, b = s["span"]; n = b - a; have = seg_measurements(st, s)
+    H = ["<section id=stats><h2>Statistics</h2><p class=muted>Descriptive statistics of this section's runes as they stand "
+         "(ciphertext), each one a verified measurement record. White marks: what random runes of the same length give. "
+         "Amber: what English gives. <a href='../../stats/'>Compare every section →</a></p>"]
+    scal = [(key, r) for key, r in have.items() if isinstance(r["value"], (int, float))]
+    if scal:
+        H.append("<table class=stattab><tr><th>statistic</th><th class=num>here</th><th class=num>random runes (95%)</th><th class=num>English</th><th>shuffle / random p</th></tr>")
+        for (name, _), r in sorted(scal):
+            ref = stat_reference(name, r["params"], n) if n >= 50 else None
+            p = (r.get("null") or {}).get("p_value")
+            H.append(f"<tr><td>{esc(stat_label(name, r['params']))}</td><td class=num><b>{r['value']:,}</b></td>"
+                     + (f"<td class=num>{ref['random'][1]:.3g} – {ref['random'][2]:.3g}</td><td class=num>{ref['english']:.3g}</td>" if ref else "<td></td><td></td>")
+                     + f"<td class=num>{p if p is not None else ''}</td></tr>")
+        H.append("</table>")
+    for (name, _), r in sorted(have.items()):
+        ch = measurement_chart(r, s, st) if not isinstance(r["value"], (int, float)) else ""
+        if ch: H.append(f"<div class=statchart><h3>{esc(stat_label(name, r['params']))} <code>{esc(r['id'])}</code></h3>{ch}</div>")
+    missing = [(nm, ps, nl) for nm, ps, nl in STANDARD if (nm, R.canon(ps)) not in have]
+    if missing:
+        H.append("<p class='muted small'>Not measured here yet; each is a one-command contribution:</p><div class=cmds>")
+        for nm, ps, nl in missing:
+            c_ = measure_cmd(k, nm, ps, nl)
+            H.append(f"<div class=cmdrow><span>{esc(stat_label(nm, ps))}</span><code>{esc(c_)}</code><button class=copy data-copy='{esc(c_)}'>copy</button></div>")
+        H.append("</div>")
+    return "".join(H) + "</section>"
+
+
+def stats_page(st):
+    """One statistic across all sections, against chance: the descriptive-statistics overview (/stats/)."""
+    segs = st["segs"]; c = st_corpus()
+    keys = [(nm, ps) for nm, ps, _ in STANDARD if nm in ("ioc", "doublets", "unigram_distance")]
+    for r in st["ok"]:
+        if r["kind"] == "measurement" and set(r["region"]) == {"segment"} and isinstance(r["value"], (int, float)):
+            if (r["statistic"], r["params"]) not in keys: keys.append((r["statistic"], r["params"]))
+    H = ["<header class='hero sub'><div class=wrap><p class=eyebrow><a href='../'>open-liber-primus</a> · statistics</p>"
+         "<h1>Statistics, section by section</h1><p class=lede>Each chart is one statistic of the ciphertext across all 18 sections. "
+         "The grey bar is what random runes of that length give (95% of samples), the amber tick what English gives, the blue dot "
+         "the verified measurement. Hollow circles are not measured yet: copy the command below a chart to add one. Click a "
+         "column for that section's page.</p></div></header>"
+         "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../records/'>Records</a><a href='../#book'>Sections</a></div></nav><main class=wrap>"]
+    data = []
+    for nm, ps in keys:
+        rows = []
+        for sg in segs:
+            a, b = sg["span"]; n = b - a; r = seg_measurements(st, sg).get((nm, R.canon(ps)))
+            ref = stat_reference(nm, ps, n) if n >= 50 else None          # shorter: chance covers almost anything
+            rows.append({"section": sg["k"], "n": n, "value": r["value"] if r else None, "record": r["id"] if r else None,
+                         "random95": [round(ref["random"][1], 6), round(ref["random"][2], 6)] if ref else None,
+                         "english": round(ref["english"], 6) if ref else None})
+        data.append({"statistic": nm, "params": ps, "sections": rows})
+        H.append(f"<section><h2>{esc(stat_label(nm, ps))}</h2><p class=muted>{esc(' '.join((STS.STATS[nm].__doc__ or '').split()))}</p>"
+                 + across_chart(rows))
+        miss = [x["section"] for x in rows if x["value"] is None]
+        if miss:
+            nl = next((n_ for nm_, ps_, n_ in STANDARD if nm_ == nm and ps_ == ps), "")
+            cmds = " && ".join(measure_cmd(k, nm, ps, nl) for k in miss)
+            H.append(f"<p class='muted small'>Missing on sections {', '.join(map(str, miss))}. "
+                     f"<button class=copy data-copy='{esc(cmds)}'>copy the commands</button> (one record each)</p>")
+        H.append("</section>")
+    return "".join(H), data
+
+
+def across_chart(rows, w=900, h=170):
+    vals = [x["value"] for x in rows if x["value"] is not None and x["random95"]] + [v for x in rows if x["random95"] for v in x["random95"]] \
+           + [x["english"] for x in rows if x["english"] is not None]
+    lo, hi = min(vals + [0]), max(vals + [1e-9]); pad = (hi - lo) * 0.08 or 1; lo, hi = lo - pad, hi + pad
+    y = lambda v: h - (v - lo) / (hi - lo) * h; cw = w / len(rows)
+    out = [f'<div class=scroll><svg class=across viewBox="0 0 {w} {h + 22}" width="100%" role="img">']
+    for i, x in enumerate(rows):
+        cx = i * cw + cw / 2
+        if x["random95"] is None:                                        # too short to say anything: shown, not scaled
+            out.append(f'<a href="../s/{x["section"]}/#stats"><g class=col><title>section {x["section"]}: {x["n"]} runes, too short to compare</title>'
+                       f'<rect x="{i * cw:.1f}" y="0" width="{cw:.1f}" height="{h}" fill="transparent"/><text x="{cx:.1f}" y="{h - 8}" text-anchor="middle" class="ml">short</text>'
+                       f'<text x="{cx:.1f}" y="{h + 16}" text-anchor="middle" class="ml">{x["section"]}</text></g></a>'); continue
+        tip = f"section {x['section']} ({x['n']:,} runes)" + (f": {x['value']:,} ({x['record']})" if x["value"] is not None else ": not measured") \
+              + (f" · random 95%: {x['random95'][0]:.4g}–{x['random95'][1]:.4g}" if x["random95"] else "") + (f" · English ≈ {x['english']:.4g}" if x["english"] is not None else "")
+        out.append(f'<a href="../s/{x["section"]}/#stats"><g class=col><title>{esc(tip)}</title><rect x="{i * cw:.1f}" y="0" width="{cw:.1f}" height="{h}" fill="transparent"/>')
+        if x["random95"]:
+            y1, y2 = y(x["random95"][1]), y(x["random95"][0])
+            out.append(f'<rect x="{cx - 9:.1f}" y="{y1:.1f}" width="18" height="{max(2, y2 - y1):.1f}" rx="3" fill="var(--open)"/>')
+        if x["english"] is not None: out.append(f'<line x1="{cx - 11:.1f}" x2="{cx + 11:.1f}" y1="{y(x["english"]):.1f}" y2="{y(x["english"]):.1f}" stroke="{STATUS["warning"]}" stroke-width="2.5"/>')
+        if x["value"] is not None: out.append(f'<circle cx="{cx:.1f}" cy="{y(x["value"]):.1f}" r="6" fill="{SEQ[3]}" stroke="var(--raised)" stroke-width="2"/>')
+        else: out.append(f'<circle cx="{cx:.1f}" cy="{h - 10}" r="5" fill="none" stroke="var(--muted)" stroke-width="1.5"/>')
+        out.append(f'<text x="{cx:.1f}" y="{h + 16}" text-anchor="middle" class="ml">{x["section"]}</text></g></a>')
+    return "".join(out) + "</svg></div>"
+
+
+def measurement_chart(r, s, st):
+    """A chart for a measurement whose value is a distribution, with what random runes and English would give."""
+    name, v = r["statistic"], r["value"]; a, b = s["span"]; n = b - a; c = st_corpus()
+    if name == "frequencies":
+        eng = STS.english_unigram()
+        return bar_chart([(TABLE[i][0], v[i]) for i in range(N)], [n / N] * N, [n * q for q in eng])
+    if name == "lag_coincidences":
+        ks = sorted(v, key=int); return bar_chart([(k, v[k]) for k in ks], [(n - int(k)) / N for k in ks], None, label_every=5 if len(ks) > 15 else 1)
+    if name == "word_lengths":                    # English: word lengths in the solved sections, scaled to this count
+        ref = {}
+        for sg in st["segs"]:
+            if sg["solved"]:
+                for L in c.words(*sg["span"]): ref[L] = ref.get(L, 0) + 1
+        tot, cnt = sum(ref.values()), sum(v.values()); ks = sorted(set(v) | {str(k) for k in ref if k <= 14}, key=int)
+        return bar_chart([(k, v.get(k, 0)) for k in ks], None, [cnt * ref.get(int(k), 0) / tot for k in ks])
+    return ""
 
 
 def shard_grid(cp, cell=12, gap=3, cols=25):
@@ -693,7 +857,7 @@ def section_page(st, s):
     H.append(f"<div class=tile><b>{keys:,}</b><span>keys tried here</span></div>"
              f"<div class=tile><b>{sum(1 for t in ts if t['_done_by'])}/{len(ts)}</b><span>tasks done here</span></div></div></div></header>")
     H.append("<nav><div class=wrap>" + (f"<a href='../{k - 1}/'>‹ section {k - 1}</a>" if k > 0 else "")
-             + "<a href=#read>Read</a><a href=#tried>Tried here</a><a href=#tasks>Tasks</a><a href=#commands>Commands</a>"
+             + "<a href=#read>Read</a><a href=#tried>Tried here</a><a href=#stats>Statistics</a><a href=#tasks>Tasks</a><a href=#commands>Commands</a>"
              + "<a href='../../#book'>All sections</a>" + (f"<a href='../{k + 1}/' class=cta>section {k + 1} ›</a>" if k + 1 < n else "")
              + "</div></nav><main class=wrap>")
     H.append("<section id=read><h2>Read it</h2><p class=muted>Your browser fetches the pinned transcription from GitHub and checks "
@@ -726,7 +890,7 @@ def section_page(st, s):
     H.append(f"<p class='muted small'>{'Showing ' + str(CAP) + ' of ' + str(len(plain)) + '. ' if len(plain) > CAP else ''}"
              f"<a href='../../records/?section={k}'>Every record on this section, filterable →</a> · for agents: "
              f"<a href='../../records/s/{k}.json'>records/s/{k}.json</a></p>")
-    H.append("</section><section id=tasks><h2>Tasks on this section</h2><div class=cards>")
+    H.append("</section>" + section_stats(st, s) + "<section id=tasks><h2>Tasks on this section</h2><div class=cards>")
     for t in ts:
         st_k, st_w = task_status(t, st)
         H.append(f"<div class=card><div class=cardhead><span class='kind'>{esc(t['kind'])}</span><span class='badge t-{ {'done': 'solved', 'ready': 'ready', 'waiting': 'open'}[st_k]}'>{st_k}</span>"
@@ -924,7 +1088,7 @@ def build(d):
          "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
          "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#resources>Resources</a>"
-         "<a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
+         "<a href='stats/'>Statistics</a><a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
          # --- book
          "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click a page or a section to open that section's own page: its runes, "
          "everything tried on it, its tasks, a prompt for your agent and the commands to run. Pages and sections follow the page and section marks of the pinned "
@@ -1064,6 +1228,10 @@ def build(d):
               "records": [x for x in idx if sg["k"] in x["sections"]]}, os.path.join(rd, "s", f"{sg['k']}.json"))
     page = head("Records · open-liber-primus", "../") + records_page(st, idx) + "</main>" + tail(data(), "../")
     open(os.path.join(rd, "index.html"), "w", encoding="utf-8").write(page)
+    sd_ = os.path.join(d, "stats"); os.makedirs(sd_, exist_ok=True); body, sdata = stats_page(st)
+    open(os.path.join(sd_, "index.html"), "w", encoding="utf-8").write(head("Statistics · open-liber-primus", "../") + body + "</main>" + tail(data(), "../"))
+    dump({"note": "random95: central 95% for uniform random runes of the section's length; english: mean over windows of the solved plaintext",
+          "statistics": sdata}, os.path.join(sd_, "index.json"))
     for sg in st["segs"]:
         sd = os.path.join(d, "s", str(sg["k"])); os.makedirs(sd, exist_ok=True)
         page = head(f"Section {sg['k']} · open-liber-primus", "../../") + "".join(section_page(st, sg)) + "</main>" + tail(data(sg["k"]), "../../")

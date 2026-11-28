@@ -85,8 +85,8 @@ def next_job():
     else:
         print("Nothing is ready right now: every task is done, taken, or waiting on another. Stop here, or propose a")
         print("task (issue template \"Task proposal\")."); return 0
-    print("\nThen: bin/olp check <the file> must say VERIFIED; open a pull request with that file only, titled with")
-    print("the record's id (AGENTS.md, Submit). Run `bin/olp next` again for another job.")
+    print("\nThen: bin/olp check <the file> must say VERIFIED; submit that file alone with the commands in AGENTS.md")
+    print("(Submit). The record's id is the file name without .json. Run `bin/olp next` again for another job.")
     return 0
 
 def main(argv):

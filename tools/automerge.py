@@ -31,7 +31,8 @@ def matches(task, rec):
     if task["kind"] != "search" or rec.get("kind") != "search": return False
     if R.canon(task["region"]) != R.canon(rec.get("region")) or R.canon(task["family"]) != R.canon(rec.get("family")): return False
     if "range" not in rec: return True
-    return tuple(R.shard(rec)) in set(TK.shards(task, F.size(task["family"])))
+    r = rec["range"]
+    return isinstance(r, list) and all(type(x) is int for x in r) and tuple(r) in set(TK.shards(task, F.size(task["family"])))
 
 def judge(pr, tasks, existing):
     """(ok, reasons) for one pull request. Reads its files as data only."""
@@ -54,21 +55,26 @@ def judge(pr, tasks, existing):
     if reasons: return False, reasons, False
     seen = set(existing); by_id = {t["id"]: t for t in tasks}
     for path, stem in entries:
-        try: rec = json.loads(sh("git", "show", f"{sha}:{path}"))
-        except ValueError: reasons.append(f"`{stem}` is not valid JSON"); continue
-        if not isinstance(rec, dict): reasons.append(f"`{stem}` is not a record"); continue
-        if rec.get("id") != stem: reasons.append(f"`{stem}`: id differs from the file name")
-        if rec.get("author") != author: reasons.append(f"`{stem}`: author must be the pull request's author")
-        pid = R.proof_id(rec)
-        if pid in seen: reasons.append(f"`{stem}`: the same claim is already on main or in this pull request (proof {pid[:16]})")
-        seen.add(pid)
-        t = by_id.get(rec.get("task"))
-        if t is None: reasons.append(f"`{stem}`: names no task on main (free-form records are welcome; a person merges them)"); continue
-        if not matches(t, rec): reasons.append(f"`{stem}`: does not match task `{t['id']}` (region, family/statistic, or shard grid)"); continue
-        res = R.check(rec, replay=True)
-        if res["status"] != "verified": reasons.append(f"`{stem}`: {res['status'].upper()} {res.get('reason', '')}".strip()); continue
-        if rec.get("kind") == "search" and rec.get("outcome") == "lead": reasons.append(f"`{stem}` is a LEAD: a person should look at it")
+        try: reasons += record_reasons(json.loads(sh("git", "show", f"{sha}:{path}")), stem, author, seen, by_id)
+        except (ValueError, KeyError, TypeError, AttributeError) as e: reasons.append(f"`{stem}`: malformed ({type(e).__name__})")
     return not reasons, reasons, False
+
+def record_reasons(rec, stem, author, seen, by_id):
+    """Why one record cannot be merged automatically ([] if it can)."""
+    reasons = []
+    if not isinstance(rec, dict): return [f"`{stem}` is not a record"]
+    if rec.get("id") != stem: reasons.append(f"`{stem}`: id differs from the file name")
+    if rec.get("author") != author: reasons.append(f"`{stem}`: author must be the pull request's author")
+    pid = R.proof_id(rec)
+    if pid in seen: reasons.append(f"`{stem}`: the same claim is already on main or in this pull request (proof {pid[:16]})")
+    seen.add(pid)
+    t = by_id.get(rec.get("task"))
+    if t is None: return reasons + [f"`{stem}`: names no task on main (free-form records are welcome; a person merges them)"]
+    if not matches(t, rec): return reasons + [f"`{stem}`: does not match task `{t['id']}` (region, family/statistic, or shard grid)"]
+    res = R.check(rec, replay=True)
+    if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {res.get('reason', '')}".strip()]
+    if rec.get("kind") == "search" and rec.get("outcome") == "lead": reasons.append(f"`{stem}` is a LEAD: a person should look at it")
+    return reasons
 
 def main(argv):
     merge = "--merge" in argv; nums = {int(x) for x in argv if x.isdigit()}

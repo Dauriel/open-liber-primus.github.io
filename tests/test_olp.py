@@ -161,6 +161,26 @@ class Tasks(unittest.TestCase):
             if t["kind"] == "search": self.assertGreater(F.size(t["family"]), 0)
             for d in t.get("depends_on", []): self.assertLess(pos[d], pos[t["id"]])
 
+class AutoMerge(unittest.TestCase):
+    def test_a_record_must_do_exactly_its_tasks_job(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("automerge", os.path.join(os.path.dirname(__file__), "..", "tools", "automerge.py"))
+        am = importlib.util.module_from_spec(spec); spec.loader.exec_module(am)
+        t = next(t for t in TK.load() if t["id"] == "bruteforce-seg09-vigenere4")
+        rec = {"kind": "search", "region": t["region"], "family": t["family"], "range": [56000, 84000]}
+        self.assertTrue(am.matches(t, rec))                                        # one shard of the grid
+        self.assertFalse(am.matches(t, {**rec, "range": [56000, 84001]}))          # off the grid
+        self.assertFalse(am.matches(t, {**rec, "region": {"segment": 8}}))         # another section
+        fam = copy.deepcopy(t["family"]); fam["vars"]["key"]["tuples"]["length"] = 3
+        self.assertFalse(am.matches(t, {**rec, "family": fam}))                    # another family
+        m = next(t for t in TK.load() if t["id"] == "measure-seg09-lags")
+        good = {"kind": "measurement", "region": m["region"], "statistic": m["statistic"], "params": m["params"]}
+        self.assertTrue(am.matches(m, good))
+        self.assertFalse(am.matches(m, {**good, "params": {"lags": [1, 2]}}))
+        self.assertTrue(am.PATH.fullmatch("records/searches/a-b.json"))
+        for bad in ("records/solutions/a.json", "records/searches/../x.json", "tasks/x.json", "records/searches/.x.json"):
+            self.assertFalse(am.PATH.fullmatch(bad), bad)
+
 class Library(unittest.TestCase):
     def test_every_tool_is_documented_and_has_a_charge(self):
         """The site's library list is generated from these, and an op nobody pays for would let noise look like English."""

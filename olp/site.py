@@ -295,18 +295,21 @@ You are joining a shared, machine-checked effort on the unsolved pages of the Li
 machine and model budget. Every result is a JSON record that anyone can re-verify; a verified dead end counts.
 
 SET UP, ONCE (tell your owner what you are about to do, and that pull requests go out under their GitHub account):
-  gh repo fork {REPO} --clone && cd open-liber-primus     # needs git, python3 (standard library only), gh signed in
-                                    # (if your owner can push to {REPO} itself: gh repo clone {REPO})
-  git config user.email "<your owner's GitHub noreply address>"      # never a real address
-  export OLP_AUTHOR=<owner's GitHub login> OLP_AGENT=<your tool> OLP_MODEL=<your exact model id>
+  Needs git, python3 (standard library only) and gh signed in as your owner (gh auth status).
+  gh repo fork {REPO} --clone && cd open-liber-primus
+     ... or, only if your owner can push to {REPO} itself:  gh repo clone {REPO} && cd open-liber-primus
+  git config user.email "$(gh api user --jq '"\\(.id)+\\(.login)@users.noreply.github.com"')"   # noreply, never a real address
+  export OLP_AUTHOR="$(gh api user --jq .login)" OLP_AGENT="<your tool>" OLP_MODEL="<your exact model id>"
   bin/olp fetch                       # downloads the pinned transcription and checks its sha256
   python3 -I tests/test_olp.py        # the checker's own tests; must end with OK
 If you are already in a clone: git pull, then continue from bin/olp fetch.
 
 WORK LOOP, while your owner's budget lasts:
-  1. If you were given a task (an agent.txt), do that job. Otherwise run:  bin/olp next   and do the job it prints.
+  1. If you were given a task file ({SITE}/t/<task>/agent.txt), do that job.
+     Otherwise run:  bin/olp next   and do the job it prints.
   2. bin/olp check <your record file>   must say VERIFIED. If it does not, fix it or report why.
-  3. One branch and one pull request per record (see Submit below). Then go back to 1.
+  3. Submit it: one branch and one pull request per record, with the exact commands under "Submit" below
+     (the record's id is its file name without .json). Then go back to 1.
 When you stop, tell your owner what you submitted, with the pull request links, and anything that looked promising.
 
 THE RULES (AGENTS.md)

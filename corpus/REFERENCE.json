@@ -1,0 +1,18 @@
+{
+  "english": [
+    {"title": "Walden, H. D. Thoreau (Project Gutenberg #205, public domain)",
+     "url": "https://gutenberg.pglaf.org/2/0/205/205-0.txt",
+     "sha256": "57720f6886eefdc9eacf8d1a492cb38287ca6d6b2fb11c440bcfd9eaa593ded9"},
+    {"title": "Meditations, Marcus Aurelius, tr. Casaubon (Project Gutenberg #2680, public domain)",
+     "url": "https://gutenberg.pglaf.org/2/6/8/2680/2680-0.txt",
+     "sha256": "974f0dc75a281bb82b1f6989e29b25619708f48d184f11d5598c4e4359354180"}
+  ],
+  "known_plaintext": [
+    {"title": "rtkd/iddqd translation of the solved sections (tests only, never redistributed)",
+     "url": "https://raw.githubusercontent.com/rtkd/iddqd/f2267b0c2f1e1d2662806b90b9c3a2953b3a7023/liber-primus__translation/liber-primus__translation.txt",
+     "sha256": "adce48cfea746fd5add5071c85a34a998a546ca94c009bcd796cd3e699cc1c47"},
+    {"title": "rtkd/iddqd known plaintext (tests only, never redistributed)",
+     "url": "https://raw.githubusercontent.com/rtkd/iddqd/f2267b0c2f1e1d2662806b90b9c3a2953b3a7023/liber-primus__translation/liber-primus__known-plain-text.txt",
+     "sha256": "23f9639d1366b961dbf7b7e5ebca5d7fd53110557f572ae53aa7dfaa01ab949a"}
+  ]
+}

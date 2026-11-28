@@ -1,0 +1,43 @@
+{
+ "id": "seg01-vigenere-divinity",
+ "kind": "solution",
+ "region": {
+  "segment": 1
+ },
+ "recipe": [
+  {
+   "op": "vigenere",
+   "key": [
+    23,
+    10,
+    1,
+    10,
+    9,
+    10,
+    16,
+    26
+   ],
+   "literal": {
+    "positions": [
+     232,
+     258,
+     268,
+     316,
+     343,
+     344,
+     434,
+     605,
+     627,
+     649,
+     698
+    ]
+   }
+  }
+ ],
+ "output_sha256": "4ffa868f2ae2e431d18640ca1f0f36a6af58b4005a58ac7dcffc3f94d7bbff47",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Key DIVINITY (iddqd keys file). Unencrypted plaintext F runes at the listed positions (derived by beam search against the pinned known plaintext)."
+}

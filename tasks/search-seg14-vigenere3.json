@@ -1,0 +1,30 @@
+{
+ "id": "search-seg14-vigenere3",
+ "title": "Every 3-rune Vigenere key, segment 14",
+ "kind": "search",
+ "region": {
+  "segment": 14
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 3
+    }
+   }
+  }
+ },
+ "statement": "Run all 29^3 keys and report the best (a verified dead end is a result).",
+ "depends_on": [
+  "measure-seg14-lags"
+ ],
+ "proposed_by": "olp-baseline"
+}

@@ -1,0 +1,87 @@
+"""The fixed vocabulary of operations a recipe may use. A recipe is data: an ordered list of steps,
+each a dict {"op": name, ...params}. Adding an operation is a code change reviewed by a person.
+
+Every op maps (runes, positions) -> runes, where runes are indices 0..28 of the region and positions their
+places in the whole book (so position-based rules mean the same thing whatever the region).
+Key-consuming ops (vigenere, stream) obey a shared `literal` rule: a rune it selects is copied unchanged and
+does not consume the key. literal = {"runes": ["ᚠ"]} (every such cipher rune) or {"positions": [book positions]}."""
+from .runes import N, INDEX, PRIMES
+
+def _primes():
+    n = 2
+    while True:
+        if all(n % d for d in range(2, int(n ** 0.5) + 1)): yield n
+        n += 1
+
+def _fib():
+    a, b = 0, 1
+    while True: yield a; a, b = b, a + b
+
+def _naturals():
+    n = 0
+    while True: yield n; n += 1
+
+STREAMS = {  # name -> generator of integers (reduced mod 29 when used)
+    "primes": _primes,                                  # 2, 3, 5, 7, ...
+    "totient_primes": lambda: (p - 1 for p in _primes()),   # phi(p) = p - 1 for the prime stream
+    "fibonacci": _fib, "naturals": _naturals,
+}
+
+def _literal(rule, positions):
+    rule = rule or {}
+    runes = {INDEX[r] for r in rule.get("runes", [])}
+    pos = set(rule.get("positions", []))
+    return lambda i, x: x in runes or positions[i] in pos
+
+def _keyed(runes, positions, keygen, step):
+    lit = _literal(step.get("literal"), positions)
+    sign = -1 if step.get("mode", "sub") == "sub" else 1
+    out, k = [], keygen()
+    for i, x in enumerate(runes):
+        if lit(i, x): out.append(x); continue
+        out.append((x + sign * next(k)) % N)
+    return out
+
+def _cycle(key):
+    def g():
+        while True:
+            yield from key
+    return g
+
+def op_atbash(runes, positions, step):            # x -> 28 - x  ("invert gematria")
+    return [N - 1 - x for x in runes]
+
+def op_shift(runes, positions, step):             # x -> x - k (mode sub) or x + k (mode add)
+    k = int(step["k"]) % N
+    return [(x - k if step.get("mode", "sub") == "sub" else x + k) % N for x in runes]
+
+def op_vigenere(runes, positions, step):          # repeating key of rune indices
+    key = [int(v) % N for v in step["key"]]
+    if not key: raise ValueError("vigenere: empty key")
+    return _keyed(runes, positions, _cycle(key), step)
+
+def op_stream(runes, positions, step):            # key stream from a named generator, optionally offset
+    name = step["name"]
+    if name not in STREAMS: raise ValueError(f"unknown stream {name}")
+    skip = int(step.get("skip", 0))
+    def g():
+        it = STREAMS[name]()
+        for _ in range(skip): next(it)
+        for v in it: yield v % N
+    return _keyed(runes, positions, g, step)
+
+def op_reverse(runes, positions, step):
+    return runes[::-1]
+
+OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse}
+PARAMS = {"atbash": set(), "shift": {"k", "mode"}, "vigenere": {"key", "mode", "literal"},
+          "stream": {"name", "skip", "mode", "literal"}, "reverse": set()}
+
+def apply(steps, runes, positions):
+    for s in steps:
+        op = s.get("op")
+        if op not in OPS: raise ValueError(f"unknown op {op!r}")
+        extra = set(s) - {"op"} - PARAMS[op]
+        if extra: raise ValueError(f"{op}: unknown parameters {sorted(extra)}")
+        runes = OPS[op](runes, positions, s)
+    return runes

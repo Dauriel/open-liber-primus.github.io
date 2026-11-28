@@ -1,0 +1,24 @@
+{
+ "id": "seg16-totient-primes",
+ "kind": "solution",
+ "region": {
+  "segment": 16
+ },
+ "recipe": [
+  {
+   "op": "stream",
+   "name": "totient_primes",
+   "literal": {
+    "positions": [
+     15809
+    ]
+   }
+  }
+ ],
+ "output_sha256": "817cc58ac694cf53c9caad8b11ce6594df7df174c6edb5f66e0ecd6cb5f2f2f1",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Key stream phi(p) for the primes p = 2, 3, 5, ... (iddqd keys file); one literal F."
+}

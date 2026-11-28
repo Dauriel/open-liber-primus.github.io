@@ -1,0 +1,47 @@
+name: check
+# Untrusted pull requests run here: plain pull_request trigger, read-only token, no secrets, time limits.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with: { path: corpus/cache, key: "corpus-${{ hashFiles('corpus/*.json') }}" }
+      - name: Fetch the pinned corpus (sha256-checked)
+        run: bin/olp fetch
+      - name: Pull-request guard (append-only records, author = PR author)
+        if: github.event_name == 'pull_request'
+        id: guard
+        run: python3 -I tools/pr_guard.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.user.login }}"
+      - name: Self-test of the verifier
+        run: python3 -I tests/test_olp.py
+      - name: Verify the records added by this pull request
+        if: github.event_name == 'pull_request' && steps.guard.outputs.added != ''
+        run: bin/olp check ${{ steps.guard.outputs.added }}
+      - name: Verify every record
+        if: github.event_name == 'push'
+        run: bin/olp check
+      - name: Build the site
+        run: bin/olp site site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with: { path: site }
+  deploy:
+    # GitHub Pages is free for public repositories; while the repository is private this job is skipped.
+    if: github.event_name == 'push' && github.event.repository.private == false
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/deploy-pages@v4

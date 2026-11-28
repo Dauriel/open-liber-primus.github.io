@@ -1,0 +1,23 @@
+{
+ "id": "seg03-atbash-shift3",
+ "kind": "solution",
+ "region": {
+  "segment": 3
+ },
+ "recipe": [
+  {
+   "op": "atbash"
+  },
+  {
+   "op": "shift",
+   "k": 3,
+   "mode": "add"
+  }
+ ],
+ "output_sha256": "b1837c4a52d0ad5a2ca88c9be04bb4d360c85b56277a911faadbcebed7815ac6",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Known community solution (2014), keys as in rtkd/iddqd's keys file."
+}

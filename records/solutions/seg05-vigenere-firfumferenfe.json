@@ -1,0 +1,39 @@
+{
+ "id": "seg05-vigenere-firfumferenfe",
+ "kind": "solution",
+ "region": {
+  "segment": 5
+ },
+ "recipe": [
+  {
+   "op": "vigenere",
+   "key": [
+    0,
+    10,
+    4,
+    0,
+    1,
+    19,
+    0,
+    18,
+    4,
+    18,
+    9,
+    0,
+    18
+   ],
+   "literal": {
+    "positions": [
+     2438,
+     2447
+    ]
+   }
+  }
+ ],
+ "output_sha256": "c9af55703d43b95a13a147bf7228dc0f3487661bbf19242e5bd0c33490c3afe6",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Key FIRFUMFERENFE, i.e. CIRCUMFERENCE with C, U and C read as F (iddqd keys file); literal F positions derived as for segment 1."
+}

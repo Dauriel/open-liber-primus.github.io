@@ -1,0 +1,14 @@
+{
+ "id": "seg17-plain",
+ "kind": "solution",
+ "region": {
+  "segment": 17
+ },
+ "recipe": [],
+ "output_sha256": "e64c4409a15e8cc892da10457c600274b787b35fb883c641d91915c866416289",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Known community solution (2014), keys as in rtkd/iddqd's keys file."
+}

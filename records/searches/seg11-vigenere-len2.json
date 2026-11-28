@@ -1,0 +1,35 @@
+{
+ "id": "seg11-vigenere-len2",
+ "kind": "search",
+ "region": {
+  "segment": 11
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 2
+    }
+   }
+  }
+ },
+ "size": 841,
+ "best": {
+  "index": 102,
+  "score": -6.375795
+ },
+ "outcome": "dead_end",
+ "author": "olp-baseline",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28",
+ "notes": "Baseline sweep shipped with the repo."
+}

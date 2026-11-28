@@ -1,0 +1,49 @@
+{
+ "id": "seg09-shift-family",
+ "kind": "search",
+ "region": {
+  "segment": 9
+ },
+ "family": {
+  "steps": [
+   {
+    "var": "pre"
+   },
+   {
+    "op": "shift",
+    "k": {
+     "var": "k"
+    }
+   }
+  ],
+  "vars": {
+   "pre": {
+    "values": [
+     {
+      "op": "reverse"
+     },
+     {
+      "op": "atbash"
+     }
+    ]
+   },
+   "k": {
+    "range": [
+     0,
+     28
+    ]
+   }
+  }
+ },
+ "size": 58,
+ "best": {
+  "index": 54,
+  "score": -6.37247
+ },
+ "outcome": "dead_end",
+ "author": "olp-baseline",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28",
+ "notes": "Baseline sweep shipped with the repo."
+}

@@ -1,0 +1,20 @@
+{
+ "id": "seg09-doublets",
+ "kind": "measurement",
+ "region": {
+  "segment": 9
+ },
+ "statistic": "doublets",
+ "params": {},
+ "value": 9,
+ "null": {
+  "shuffles": 999,
+  "tail": "low",
+  "p_value": 0.001
+ },
+ "author": "olp-baseline",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28",
+ "notes": "Baseline measurement shipped with the repo."
+}

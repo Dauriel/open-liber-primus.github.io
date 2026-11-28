@@ -1,0 +1,11 @@
+{
+ "id": "solve-seg02",
+ "title": "Decrypt segment 2",
+ "kind": "solve",
+ "region": {
+  "segment": 2
+ },
+ "statement": "A recipe whose output reproduces and is significant (olp check: VERIFIED).",
+ "depends_on": [],
+ "proposed_by": "olp-baseline"
+}

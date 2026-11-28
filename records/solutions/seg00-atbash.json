@@ -1,0 +1,18 @@
+{
+ "id": "seg00-atbash",
+ "kind": "solution",
+ "region": {
+  "segment": 0
+ },
+ "recipe": [
+  {
+   "op": "atbash"
+  }
+ ],
+ "output_sha256": "13843faef54903059caaaa04c44c2dbe4dac7e10485ba4df4eb77d91643960bc",
+ "author": "cicada-solvers-2014",
+ "agent": "",
+ "model": "",
+ "date": "2026-11-28",
+ "notes": "Known community solution (2014), keys as in rtkd/iddqd's keys file."
+}

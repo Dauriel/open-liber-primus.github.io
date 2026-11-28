@@ -1,0 +1,20 @@
+{
+ "id": "measure-unsolved-doublets",
+ "title": "Doublet deficit of the unsolved block",
+ "kind": "measure",
+ "region": {
+  "segments": [
+   7,
+   15
+  ]
+ },
+ "statistic": "doublets",
+ "params": {},
+ "null": {
+  "shuffles": 999,
+  "tail": "low"
+ },
+ "statement": "Count adjacent equal runes over segments 7-15 and test against shuffles. Random text has about 1 in 29.",
+ "depends_on": [],
+ "proposed_by": "olp-baseline"
+}

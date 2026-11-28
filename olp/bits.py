@@ -1,0 +1,21 @@
+"""Description length of a recipe in bits: what it costs to have chosen it. Every parameter is charged;
+an op costs log2(#ops) to name. A key as long as the text costs about as much as the text, so it proves nothing."""
+import math
+from .runes import N
+from .transforms import OPS, STREAMS
+
+L29 = math.log2(N)
+def _int(k): return 2 * math.log2(abs(int(k)) + 2)        # self-delimiting integer, ~2 log2 k bits
+
+def recipe_bits(steps, region_len):
+    b = 0.0
+    for s in steps:
+        b += math.log2(len(OPS))
+        op = s["op"]
+        if op == "shift": b += L29 + 1                                     # k and mode
+        elif op == "vigenere": b += _int(len(s["key"])) + len(s["key"]) * L29 + 1
+        elif op == "stream": b += math.log2(len(STREAMS)) + _int(s.get("skip", 0)) + 1
+        lit = s.get("literal") or {}
+        if lit.get("positions") is not None: b += _int(len(lit["positions"])) + len(lit["positions"]) * math.log2(max(region_len, 2))
+        if lit.get("runes"): b += _int(len(lit["runes"])) + len(lit["runes"]) * L29
+    return b

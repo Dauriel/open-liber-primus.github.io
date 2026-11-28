@@ -1,0 +1,15 @@
+{
+ "id": "solve-seg14",
+ "title": "Decrypt segment 14",
+ "kind": "solve",
+ "region": {
+  "segment": 14
+ },
+ "statement": "A recipe whose output reproduces and is significant (olp check: VERIFIED).",
+ "depends_on": [
+  "measure-seg14-lags",
+  "search-seg14-vigenere3",
+  "measure-unsolved-doublets"
+ ],
+ "proposed_by": "olp-baseline"
+}

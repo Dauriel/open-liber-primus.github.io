@@ -415,21 +415,29 @@ def stat_reference(name, params, n):
 def st_corpus(): return corpus.load()
 
 
-def bar_chart(bars, ref=None, dots=None, w=560, h=150, label_every=1):
-    """Bars (label, value) with an optional reference line per bar (what random runes give) and reference dots
-    (what English gives). Hover a bar for its numbers."""
-    n = len(bars); mx = max([v for _, v in bars] + (ref or [0]) + (dots or [0]) + [1]); gap = 2; bw = (w - gap * (n - 1)) / n
-    y = lambda v: h - (h - 6) * v / mx
-    out = [f'<svg class=bars viewBox="0 0 {w} {h + 18}" width="100%" role="img">']
+def bar_chart(bars, ref=None, dots=None, xlabel="", ylabel="count", w=620, h=210, label_every=1):
+    """A bar chart with axes: bars (label, value); optional reference per bar (what random runes give, white tick)
+    and reference dots (what English gives, amber diamond). Hover a bar for its numbers."""
+    L, B, T, Rm = 56, 38, 10, 8; pw, ph = w - L - Rm, h - T - B
+    vals = [v for _, v in bars] + (ref or []) + (dots or [])
+    ticks = nice_ticks(0, max(vals + [1])); hi = ticks[-1]
+    Y = lambda v: T + ph - v / hi * ph; n = len(bars); cw = pw / n; bw = max(1.5, cw - 2)
+    o = [f'<svg class="fig" viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="{esc(ylabel)} by {esc(xlabel)}">']
+    for t in ticks:
+        o.append(f'<line x1="{L}" x2="{L + pw}" y1="{Y(t):.1f}" y2="{Y(t):.1f}" class="gridl"/><text x="{L - 8}" y="{Y(t) + 4:.1f}" text-anchor="end" class="tick">{fmt(t)}</text>')
+    o.append(f'<line x1="{L}" x2="{L}" y1="{T}" y2="{T + ph}" class="axisl"/><line x1="{L}" x2="{L + pw}" y1="{T + ph}" y2="{T + ph}" class="axisl"/>'
+             f'<text transform="translate(14,{T + ph / 2}) rotate(-90)" text-anchor="middle" class="axt">{esc(ylabel)}</text>'
+             f'<text x="{L + pw / 2}" y="{h - 3}" text-anchor="middle" class="axt">{esc(xlabel)}</text>')
     for i, (lab, v) in enumerate(bars):
-        x = i * (bw + gap); tip = f"{lab}: {v:,}" + (f" · random ≈ {ref[i]:.1f}" if ref else "") + (f" · English ≈ {dots[i]:.1f}" if dots else "")
-        out.append(f'<g><title>{esc(tip)}</title><rect x="{x:.1f}" y="0" width="{bw:.1f}" height="{h}" fill="transparent"/>'
-                   f'<rect x="{x:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(0.5, h - y(v)):.1f}" rx="2" fill="{SEQ[3]}"/>')
-        if ref: out.append(f'<line x1="{x - 1:.1f}" x2="{x + bw + 1:.1f}" y1="{y(ref[i]):.1f}" y2="{y(ref[i]):.1f}" stroke="var(--text)" stroke-width="2"/>')
-        if dots: out.append(f'<circle cx="{x + bw / 2:.1f}" cy="{y(dots[i]):.1f}" r="3.5" fill="{STATUS["warning"]}" stroke="var(--raised)" stroke-width="1.5"/>')
-        out.append("</g>")
-        if i % label_every == 0: out.append(f'<text x="{x + bw / 2:.1f}" y="{h + 14}" text-anchor="middle" class="ml">{esc(lab)}</text>')
-    return "".join(out) + "</svg>"
+        x = L + i * cw + (cw - bw) / 2; cx = x + bw / 2
+        tip = f"{xlabel} {lab}: {v:,}" + (f"\nrandom runes: {ref[i]:.1f}" if ref else "") + (f"\nEnglish: {dots[i]:.1f}" if dots else "")
+        o.append(f'<g class="col"><title>{esc(tip)}</title><rect x="{L + i * cw:.1f}" y="{T}" width="{cw:.1f}" height="{ph}" fill="transparent"/>'
+                 f'<rect x="{x:.1f}" y="{Y(v):.1f}" width="{bw:.1f}" height="{max(0.5, T + ph - Y(v)):.1f}" class="barm"/>')
+        if ref: o.append(f'<line x1="{x - 1:.1f}" x2="{x + bw + 1:.1f}" y1="{Y(ref[i]):.1f}" y2="{Y(ref[i]):.1f}" class="refl"/>')
+        if dots: o.append(f'<path d="M{cx:.1f},{Y(dots[i]) - 4:.1f} l4,4 l-4,4 l-4,-4 z" class="engmark"/>')
+        o.append("</g>")
+        if i % label_every == 0: o.append(f'<text x="{cx:.1f}" y="{T + ph + 15}" text-anchor="middle" class="tick">{esc(lab)}</text>')
+    return "".join(o) + "</svg>"
 
 
 STANDARD = [   # the descriptive statistics every section should have: (statistic, params, null args or "")
@@ -457,8 +465,9 @@ def section_stats(st, s):
     commands for the standard statistics this section still lacks."""
     k = s["k"]; a, b = s["span"]; n = b - a; have = seg_measurements(st, s)
     H = ["<section id=stats><h2>Statistics</h2><p class=muted>Descriptive statistics of this section's runes as they stand "
-         "(ciphertext), each one a verified measurement record. White marks: what random runes of the same length give. "
-         "Amber: what English gives. <a href='../../stats/'>Compare every section →</a></p>"]
+         "(ciphertext), each one a verified measurement record. <a href='../../stats/'>Compare every section →</a></p>"
+         "<div class=figlegend><span><i class=lg-bar></i>measured</span><span><i class=lg-ref></i>random runes (expected)</span>"
+         "<span><i class=lg-eng></i>English</span></div>"]
     scal = [(key, r) for key, r in have.items() if isinstance(r["value"], (int, float))]
     if scal:
         H.append("<table class=stattab><tr><th>statistic</th><th class=num>here</th><th class=num>random runes (95%)</th><th class=num>English</th><th>shuffle / random p</th></tr>")
@@ -483,63 +492,101 @@ def section_stats(st, s):
 
 
 def stats_page(st):
-    """One statistic across all sections, against chance: the descriptive-statistics overview (/stats/)."""
-    segs = st["segs"]; c = st_corpus()
+    """One statistic across all sections, against chance and English: the descriptive-statistics overview (/stats/)."""
+    segs = st["segs"]; solved = {sg["k"] for sg in segs if sg["solved"]}
     keys = [(nm, ps) for nm, ps, _ in STANDARD if nm in ("ioc", "doublets", "unigram_distance")]
     for r in st["ok"]:
         if r["kind"] == "measurement" and set(r["region"]) == {"segment"} and isinstance(r["value"], (int, float)):
             if (r["statistic"], r["params"]) not in keys: keys.append((r["statistic"], r["params"]))
     H = ["<header class='hero sub'><div class=wrap><p class=eyebrow><a href='../'>open-liber-primus</a> · statistics</p>"
-         "<h1>Statistics, section by section</h1><p class=lede>Each chart is one statistic of the ciphertext across all 18 sections. "
-         "The grey bar is what random runes of that length give (95% of samples), the amber tick what English gives, the blue dot "
-         "the verified measurement. Hollow circles are not measured yet: copy the command below a chart to add one. Click a "
-         "column for that section's page.</p></div></header>"
-         "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../records/'>Records</a><a href='../#book'>Sections</a></div></nav><main class=wrap>"]
+         "<h1>Descriptive statistics</h1><p class=lede>Each figure shows one statistic of the ciphertext for every section, "
+         "next to what uniformly random runes of the same length give and what English gives. A measured point outside the "
+         "random interval is a property of that section worth explaining.</p></div></header>"
+         "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../records/'>Records</a><a href='../#book'>Sections</a>"
+         "<a href='index.json'>Data (JSON)</a></div></nav><main class=wrap><section>" + LEGEND]
     data = []
-    for nm, ps in keys:
-        rows = []
+    for fig, (nm, ps) in enumerate(keys, 1):
+        norm = NORMALISE.get(nm); rows = []
         for sg in segs:
             a, b = sg["span"]; n = b - a; r = seg_measurements(st, sg).get((nm, R.canon(ps)))
-            ref = stat_reference(nm, ps, n) if n >= 50 else None          # shorter: chance covers almost anything
-            rows.append({"section": sg["k"], "n": n, "value": r["value"] if r else None, "record": r["id"] if r else None,
-                         "random95": [round(ref["random"][1], 6), round(ref["random"][2], 6)] if ref else None,
-                         "english": round(ref["english"], 6) if ref else None})
-        data.append({"statistic": nm, "params": ps, "sections": rows})
-        H.append(f"<section><h2>{esc(stat_label(nm, ps))}</h2><p class=muted>{esc(' '.join((STS.STATS[nm].__doc__ or '').split()))}</p>"
-                 + across_chart(rows))
+            ref = stat_reference(nm, ps, n) if n >= 50 else None
+            f = (lambda v: norm[1](v, n)) if norm else (lambda v: v)
+            rows.append({"section": sg["k"], "n": n, "value": f(r["value"]) if r else None, "raw": r["value"] if r else None,
+                         "p_value": (r.get("null") or {}).get("p_value") if r else None, "record": r["id"] if r else None,
+                         "random95": [round(f(ref["random"][1]), 6), round(f(ref["random"][2]), 6)] if ref else None,
+                         "english": round(f(ref["english"]), 6) if ref else None})
+        ylabel = norm[0] if norm else stat_label(nm, ps) + (" (bits)" if nm == "unigram_distance" else "")
+        data.append({"statistic": nm, "params": ps, "plotted": ylabel, "sections": rows})
+        doc = " ".join((STS.STATS[nm].__doc__ or "").split())
+        H.append(f"<figure class=sfig><figcaption><b>Figure {fig}. {esc(stat_label(nm, ps))}.</b> {esc(doc)} "
+                 + ("Plotted as doublets × 29 / (n − 1), so that random runes give 1 and sections of any length compare. " if norm else "")
+                 + "Error bars: central 95% of 120 seeded random-rune sequences of each section's length; diamonds: mean over 16 "
+                 "windows of the solved plaintext. Sections under 50 runes: n/a.</figcaption>" + across_chart(rows, ylabel, solved))
         miss = [x["section"] for x in rows if x["value"] is None]
         if miss:
             nl = next((n_ for nm_, ps_, n_ in STANDARD if nm_ == nm and ps_ == ps), "")
             cmds = " && ".join(measure_cmd(k, nm, ps, nl) for k in miss)
-            H.append(f"<p class='muted small'>Missing on sections {', '.join(map(str, miss))}. "
+            H.append(f"<p class='muted small'>Not yet measured: sections {', '.join(map(str, miss))}. "
                      f"<button class=copy data-copy='{esc(cmds)}'>copy the commands</button> (one record each)</p>")
-        H.append("</section>")
-    return "".join(H), data
+        H.append("</figure>")
+    return "".join(H) + "</section>", data
 
 
-def across_chart(rows, w=900, h=170):
-    vals = [x["value"] for x in rows if x["value"] is not None and x["random95"]] + [v for x in rows if x["random95"] for v in x["random95"]] \
-           + [x["english"] for x in rows if x["english"] is not None]
-    lo, hi = min(vals + [0]), max(vals + [1e-9]); pad = (hi - lo) * 0.08 or 1; lo, hi = lo - pad, hi + pad
-    y = lambda v: h - (v - lo) / (hi - lo) * h; cw = w / len(rows)
-    out = [f'<div class=scroll><svg class=across viewBox="0 0 {w} {h + 22}" width="100%" role="img">']
+def nice_ticks(lo, hi, k=5):
+    """Round tick values covering [lo, hi] (about k of them)."""
+    span = (hi - lo) or abs(hi) or 1; raw = span / k; mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    t0 = math.floor(lo / step) * step; out = [round(t0, 10)]
+    while out[-1] < hi - step * 1e-9: out.append(round(out[-1] + step, 10))      # the last tick is at or above hi
+    return out
+
+
+def fmt(v):
+    return f"{v:,.0f}" if abs(v) >= 100 else f"{v:.3g}" if v else "0"
+
+
+NORMALISE = {"doublets": ("doublet rate (random runes = 1)", lambda v, n: v * N / max(n - 1, 1))}
+
+
+def across_chart(rows, ylabel, solved, w=920, h=250):
+    """A dot plot: x = section, y = statistic. Point: the verified measurement. Error bar: central 95% for random runes
+    of that section's length. Diamond: English (mean over windows of the solved plaintext). Shaded: solved sections."""
+    L, B, T, Rm = 64, 34, 14, 12; pw, ph = w - L - Rm, h - T - B
+    vals = [v for x in rows if x["random95"] for v in [*x["random95"], x["english"]] + ([x["value"]] if x["value"] is not None else [])]
+    if not vals: return ""
+    ticks = nice_ticks(min(vals), max(vals)); lo, hi = ticks[0], ticks[-1]
+    Y = lambda v: T + ph - (v - lo) / ((hi - lo) or 1) * ph; cw = pw / len(rows); X = lambda i: L + cw * (i + 0.5)
+    o = [f'<svg class="fig" viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="{esc(ylabel)} by section">']
     for i, x in enumerate(rows):
-        cx = i * cw + cw / 2
-        if x["random95"] is None:                                        # too short to say anything: shown, not scaled
-            out.append(f'<a href="../s/{x["section"]}/#stats"><g class=col><title>section {x["section"]}: {x["n"]} runes, too short to compare</title>'
-                       f'<rect x="{i * cw:.1f}" y="0" width="{cw:.1f}" height="{h}" fill="transparent"/><text x="{cx:.1f}" y="{h - 8}" text-anchor="middle" class="ml">short</text>'
-                       f'<text x="{cx:.1f}" y="{h + 16}" text-anchor="middle" class="ml">{x["section"]}</text></g></a>'); continue
-        tip = f"section {x['section']} ({x['n']:,} runes)" + (f": {x['value']:,} ({x['record']})" if x["value"] is not None else ": not measured") \
-              + (f" · random 95%: {x['random95'][0]:.4g}–{x['random95'][1]:.4g}" if x["random95"] else "") + (f" · English ≈ {x['english']:.4g}" if x["english"] is not None else "")
-        out.append(f'<a href="../s/{x["section"]}/#stats"><g class=col><title>{esc(tip)}</title><rect x="{i * cw:.1f}" y="0" width="{cw:.1f}" height="{h}" fill="transparent"/>')
-        if x["random95"]:
-            y1, y2 = y(x["random95"][1]), y(x["random95"][0])
-            out.append(f'<rect x="{cx - 9:.1f}" y="{y1:.1f}" width="18" height="{max(2, y2 - y1):.1f}" rx="3" fill="var(--open)"/>')
-        if x["english"] is not None: out.append(f'<line x1="{cx - 11:.1f}" x2="{cx + 11:.1f}" y1="{y(x["english"]):.1f}" y2="{y(x["english"]):.1f}" stroke="{STATUS["warning"]}" stroke-width="2.5"/>')
-        if x["value"] is not None: out.append(f'<circle cx="{cx:.1f}" cy="{y(x["value"]):.1f}" r="6" fill="{SEQ[3]}" stroke="var(--raised)" stroke-width="2"/>')
-        else: out.append(f'<circle cx="{cx:.1f}" cy="{h - 10}" r="5" fill="none" stroke="var(--muted)" stroke-width="1.5"/>')
-        out.append(f'<text x="{cx:.1f}" y="{h + 16}" text-anchor="middle" class="ml">{x["section"]}</text></g></a>')
-    return "".join(out) + "</svg></div>"
+        if x["section"] in solved: o.append(f'<rect x="{L + cw * i:.1f}" y="{T}" width="{cw:.1f}" height="{ph}" class="solvedband"/>')
+    for t in ticks:
+        o.append(f'<line x1="{L}" x2="{L + pw}" y1="{Y(t):.1f}" y2="{Y(t):.1f}" class="gridl"/>'
+                 f'<text x="{L - 8}" y="{Y(t) + 4:.1f}" text-anchor="end" class="tick">{fmt(t)}</text>')
+    o.append(f'<line x1="{L}" x2="{L}" y1="{T}" y2="{T + ph}" class="axisl"/><line x1="{L}" x2="{L + pw}" y1="{T + ph}" y2="{T + ph}" class="axisl"/>')
+    o.append(f'<text transform="translate(16,{T + ph / 2}) rotate(-90)" text-anchor="middle" class="axt">{esc(ylabel)}</text>'
+             f'<text x="{L + pw / 2}" y="{h - 2}" text-anchor="middle" class="axt">section</text>')
+    for i, x in enumerate(rows):
+        cx = X(i)
+        o.append(f'<text x="{cx:.1f}" y="{T + ph + 16}" text-anchor="middle" class="tick">{x["section"]}</text>')
+        if not x["random95"]:
+            o.append(f'<text x="{cx:.1f}" y="{T + ph - 6}" text-anchor="middle" class="tick dim">n/a</text>'); continue
+        a, b = x["random95"]
+        tip = (f"section {x['section']} · {x['n']:,} runes\nmeasured: {fmt(x['value']) if x['value'] is not None else 'not yet'}"
+               + (f" ({x['record']})" if x["record"] else "") + f"\nrandom runes, 95%: {fmt(a)} to {fmt(b)}\nEnglish: {fmt(x['english'])}")
+        o.append(f'<a href="../s/{x["section"]}/#stats"><g class="col"><title>{esc(tip)}</title>'
+                 f'<rect x="{L + cw * i:.1f}" y="{T}" width="{cw:.1f}" height="{ph}" fill="transparent"/>'
+                 f'<line x1="{cx:.1f}" x2="{cx:.1f}" y1="{Y(b):.1f}" y2="{Y(a):.1f}" class="nullbar"/>'
+                 f'<line x1="{cx - 5:.1f}" x2="{cx + 5:.1f}" y1="{Y(b):.1f}" y2="{Y(b):.1f}" class="nullbar"/>'
+                 f'<line x1="{cx - 5:.1f}" x2="{cx + 5:.1f}" y1="{Y(a):.1f}" y2="{Y(a):.1f}" class="nullbar"/>'
+                 f'<path d="M{cx:.1f},{Y(x["english"]) - 5:.1f} l5,5 l-5,5 l-5,-5 z" class="engmark"/>')
+        if x["value"] is not None: o.append(f'<circle cx="{cx:.1f}" cy="{Y(x["value"]):.1f}" r="4.5" class="obs"/>')
+        o.append("</g></a>")
+    return "".join(o) + "</svg>"
+
+
+LEGEND = ("<div class=figlegend><span><i class=lg-obs></i>measured (verified record)</span><span><i class=lg-null></i>random runes, "
+          "central 95%</span><span><i class=lg-eng></i>English (solved plaintext)</span><span><i class=lg-solved></i>solved section "
+          "(its ciphertext)</span></div>")
 
 
 def measurement_chart(r, s, st):
@@ -547,16 +594,16 @@ def measurement_chart(r, s, st):
     name, v = r["statistic"], r["value"]; a, b = s["span"]; n = b - a; c = st_corpus()
     if name == "frequencies":
         eng = STS.english_unigram()
-        return bar_chart([(TABLE[i][0], v[i]) for i in range(N)], [n / N] * N, [n * q for q in eng])
+        return bar_chart([(TABLE[i][0], v[i]) for i in range(N)], [n / N] * N, [n * q for q in eng], "rune", "count")
     if name == "lag_coincidences":
-        ks = sorted(v, key=int); return bar_chart([(k, v[k]) for k in ks], [(n - int(k)) / N for k in ks], None, label_every=5 if len(ks) > 15 else 1)
+        ks = sorted(v, key=int); return bar_chart([(k, v[k]) for k in ks], [(n - int(k)) / N for k in ks], None, "lag k", "coincidences r[i] = r[i+k]", label_every=5 if len(ks) > 15 else 1)
     if name == "word_lengths":                    # English: word lengths in the solved sections, scaled to this count
         ref = {}
         for sg in st["segs"]:
             if sg["solved"]:
                 for L in c.words(*sg["span"]): ref[L] = ref.get(L, 0) + 1
         tot, cnt = sum(ref.values()), sum(v.values()); ks = sorted(set(v) | {str(k) for k in ref if k <= 14}, key=int)
-        return bar_chart([(k, v.get(k, 0)) for k in ks], None, [cnt * ref.get(int(k), 0) / tot for k in ks])
+        return bar_chart([(k, v.get(k, 0)) for k in ks], None, [cnt * ref.get(int(k), 0) / tot for k in ks], "word length (runes)", "words")
     return ""
 
 

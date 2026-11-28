@@ -176,3 +176,17 @@ button.tldot{padding:0;cursor:pointer}
 .tlpophead{display:flex;gap:.6rem;align-items:flex-start;justify-content:space-between}.tlpophead b{font-size:15px;word-break:break-word}
 .tlclose{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0 .1rem}.tlclose:hover{color:#fff}
 .tlrecs{display:flex;flex-wrap:wrap;gap:.2rem .6rem;margin:.4rem 0;font:13px var(--mono)}.tlgh{font-size:13.5px}
+/* figures (stats) */
+.sfig{margin:1.6rem 0 2.4rem;padding:0}.sfig figcaption{font-size:14.5px;color:var(--muted);max-width:900px;margin-bottom:.6rem}.sfig figcaption b{color:var(--text)}
+.fig{max-width:980px;display:block;background:var(--raised);border:1px solid var(--line);border-radius:4px}
+.fig .gridl{stroke:#2a2926;stroke-width:1}.fig .axisl{stroke:#5a5852;stroke-width:1}.fig .tick{font:12px var(--mono);fill:#a9a49a}.fig .tick.dim{fill:#5f5c56}
+.fig .axt{font:13px var(--sans);fill:#cfcabf}.fig .solvedband{fill:rgba(10,172,35,.07)}
+.fig .nullbar{stroke:#8d8a83;stroke-width:1.6}.fig .engmark{fill:none;stroke:#fbb315;stroke-width:1.6}.fig .obs{fill:#6aabf1;stroke:#0b0b0a;stroke-width:1.5}
+.fig .col:hover rect{fill:rgba(255,255,255,.035)}
+.figlegend{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;font-size:14px;color:var(--muted);margin:.4rem 0 1rem}
+.figlegend i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px}
+.lg-obs{border-radius:50%;background:#6aabf1;width:10px!important;height:10px!important}
+.lg-null{border-left:2px solid #8d8a83;border-top:2px solid #8d8a83;border-bottom:2px solid #8d8a83;width:8px!important}
+.lg-eng{border:1.6px solid #fbb315;transform:rotate(45deg);width:9px!important;height:9px!important}.lg-solved{background:rgba(10,172,35,.18)}
+.fig .barm{fill:#6aabf1}.fig .refl{stroke:#efefef;stroke-width:2}.fig .col:hover .barm{fill:var(--accent)}.lg-bar{background:#6aabf1}.lg-ref{border-top:2px solid #efefef;height:0!important;vertical-align:3px!important}
+.statchart .fig{max-width:720px}

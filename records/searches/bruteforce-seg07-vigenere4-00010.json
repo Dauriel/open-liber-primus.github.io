@@ -1,0 +1,44 @@
+{
+ "id": "bruteforce-seg07-vigenere4-00010",
+ "kind": "search",
+ "region": {
+  "segment": 7
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 4
+    }
+   }
+  }
+ },
+ "size": 707281,
+ "best": {
+  "index": 687673,
+  "score": -6.167631
+ },
+ "outcome": "dead_end",
+ "best_structure": {
+  "index": 689073,
+  "G": 43.723556
+ },
+ "structure_outcome": "dead_end",
+ "range": [
+  680000,
+  707281
+ ],
+ "task": "bruteforce-seg07-vigenere4",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-29"
+}

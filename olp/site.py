@@ -912,7 +912,7 @@ def section_page(st, s):
             H.append(f"<div class=tile><b>{r['value']:,}</b><span>{esc(r['statistic'])}"
                      + (f" · shuffle p {r['null']['p_value']}" if r.get("null") else "") + "</span></div>")
     H.append(f"<div class=tile><b>{keys:,}</b><span>keys tried here</span></div>"
-             f"<div class=tile><b>{sum(1 for t in ts if not t['_done_by'])}</b><span>open ideas here, ready to try</span></div></div></div></header>")
+             f"<a class='tile tilelink' href='#tasks'><b>{sum(1 for t in ts if not t['_done_by'])}</b><span>open ideas here, ready to try →</span></a></div></div></header>")
     H.append("<nav><div class=wrap>" + (f"<a href='../{k - 1}/'>‹ section {k - 1}</a>" if k > 0 else "")
              + "<a href=#read>Read</a><a href=#tried>Tried here</a><a href=#stats>Statistics</a><a href=#tasks>Tasks</a><a href=#commands>Commands</a>"
              + "<a href='../../#book'>All sections</a>" + (f"<a href='../{k + 1}/' class=cta>section {k + 1} ›</a>" if k + 1 < n else "")
@@ -1143,7 +1143,7 @@ def build(d):
          f"<div class=tile><b>{n_sol}/{len(st['segs'])}</b><span>sections solved</span></div>"
          f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
          f"<div class=tile><b>{cells.get('excluded', 0)}</b><span>method × section pairs ruled out (exact form)</span></div>"
-         f"<div class=tile><b>{sum(1 for t in st['tasks'] if not t['_done_by'])}</b><span>open ideas, ready to try</span></div>"
+         f"<a class='tile tilelink' href='#tasks'><b>{sum(1 for t in st['tasks'] if not t['_done_by'])}</b><span>open ideas, ready to try →</span></a>"
          "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
          "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#about>About Cicada</a>"

@@ -34,6 +34,8 @@ code{font:.86em/1.4 var(--mono);color:#d8d4ca;background:var(--raised2);border:1
 nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,#000 88%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;gap:1.3rem;overflow-x:auto;padding-top:.7rem;padding-bottom:.7rem}
 nav a{color:var(--text);text-decoration:none;white-space:nowrap;font-size:15px}nav a:hover{color:var(--accent)}
+.eyebrow a.gh{display:inline-flex;vertical-align:-4px;color:var(--muted)}.eyebrow a.gh:hover{color:var(--accent)}
+nav a.gh{margin-left:auto;display:flex;align-items:center;color:var(--muted)}nav a.cta+a.gh{margin-left:0}nav a.gh:hover{color:var(--accent)}
 nav a.cta{margin-left:auto;border:1px solid var(--accent2);color:var(--accent);border-radius:3px;padding:0 .8rem}
 section{padding:3.2rem 0 1.4rem;border-bottom:1px solid var(--line)}section>p.muted{max-width:840px;margin-top:0}
 .secno{display:block;font:500 13px/1 var(--mono);color:var(--accent2);letter-spacing:.12em;margin-bottom:.2rem}

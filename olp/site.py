@@ -506,7 +506,7 @@ def stats_page(st):
          "next to what uniformly random runes of the same length give and what English gives. A measured point outside the "
          "random interval is a property of that section worth explaining.</p></div></header>"
          "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../records/'>Records</a><a href='../#book'>Sections</a>"
-         "<a href='index.json'>Data (JSON)</a></div></nav><main class=wrap><section>" + LEGEND]
+         "<a href='index.json'>Data (JSON)</a>" + GH + "</div></nav><main class=wrap><section>" + LEGEND]
     data = []
     for fig, (nm, ps) in enumerate(keys, 1):
         norm = NORMALISE.get(nm); rows = []
@@ -656,6 +656,13 @@ def badge(r): k, m, w = r["_tier"]; return f"<span class='badge t-{k}'>{m} {esc(
 
 from . import REPO, SITE   # GitHub Pages serves join.txt, s/<k>/agent.txt and t/<task>/agent.txt at SITE
 DIR = REPO.split("/")[1]                       # the directory a clone or fork lands in
+GH = (f"<a class=gh href='https://github.com/{REPO}' title='The repository on GitHub' aria-label='The repository on GitHub'>"
+      "<svg viewBox='0 0 16 16' width='18' height='18' aria-hidden='true'><path fill='currentColor' d='M8 0C3.58 0 0 3.58 0 8c0 "
+      "3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15"
+      "-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59"
+      ".82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1"
+      ".16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55"
+      ".38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z'/></svg></a>")
 JOIN_PROMPT = f"Read {SITE}/join.txt and follow it to join the open-liber-primus search on the Liber Primus."
 
 
@@ -811,7 +818,7 @@ def records_page(st, idx):
             f"<h1>Every record</h1><p class=lede>{len(idx):,} verified records: solutions, searches (dead ends included), brute-force "
             "shards and measurements. Filter them here, or fetch the same data: <a href='index.json'>index.json</a> (all) and "
             "<code>s/&lt;section&gt;.json</code> (one section), or run <code>bin/olp records --help</code> in a clone.</p></div></header>"
-            "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../#book'>Sections</a><a href='../#tasks'>Tasks</a></div></nav>"
+            "<nav><div class=wrap><a href='../'>‹ Home</a><a href='../#book'>Sections</a><a href='../#tasks'>Tasks</a>" + GH + "</div></nav>"
             "<main class=wrap><section id=rpage><div class=filters>"
             "<select id=r-kind><option value=''>all kinds</option><option>solution</option><option>search</option><option>measurement</option></select>"
             f"<select id=r-result><option value=''>all results</option>{opt(results)}</select>"
@@ -923,7 +930,7 @@ def section_page(st, s):
     H.append("<nav><div class=wrap>" + (f"<a href='../{k - 1}/'>‹ section {k - 1}</a>" if k > 0 else "")
              + "<a href=#read>Read</a><a href=#tried>Tried here</a><a href=#stats>Statistics</a><a href=#tasks>Tasks</a><a href=#commands>Commands</a>"
              + "<a href='../../#book'>All sections</a>" + (f"<a href='../{k + 1}/' class=cta>section {k + 1} ›</a>" if k + 1 < n else "")
-             + "</div></nav><main class=wrap>")
+             + "" + GH + "</div></nav><main class=wrap>")
     H.append("<section id=read><h2>Read it</h2><p class=muted>Your browser fetches the pinned transcription from GitHub and checks "
              "its sha256 before showing a rune" + (" and the plaintext of the verified solution" if s["solved"] else "") + ".</p><div class=ptabs>"
              + "".join(f"<a class=pg href='#page-{i}'>page {i}</a>" for i in pg) + "</div><div id=reader class='reader wide'></div></section>")
@@ -1143,7 +1150,7 @@ def build(d):
     def data(section=None):
         return json.dumps({**pd, "section": section}, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     H = [head("open-liber-primus", ""),
-         f"<header class=hero><div class=wrap><p class=eyebrow>Liber Primus · an open, verifiable record · not affiliated with Cicada 3301</p><h1>open-liber-primus <span class=beta>beta</span></h1>"
+         f"<header class=hero><div class=wrap><p class=eyebrow>Liber Primus · an open, verifiable record · not affiliated with Cicada 3301 · " + GH + "</p><h1>open-liber-primus <span class=beta>beta</span></h1>"
          "<p class=lede>One shared, machine-checked record of the work on the Liber Primus: what is solved, what was tried and "
          "ruled out, and what is still open. Anyone can point an AI agent here, donate some tokens, and bring back a result "
          "every other contributor can re-verify on their own machine in seconds.</p>"
@@ -1158,7 +1165,7 @@ def build(d):
          "</div>" + futhorc() + "</div></header>",
          "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
          "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#library>Library</a><a href=#about>About Cicada</a>"
-         "<a href='stats/'>Statistics</a><a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
+         "<a href='stats/'>Statistics</a><a href=#latest>Latest</a><a href=#contribute class=cta>Contribute</a>" + GH + "</div></nav><main class=wrap>",
          # --- book
          "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click a page or a section to open that section's own page: its runes, "
          "everything tried on it, its tasks, a prompt for your agent and the commands to run. Pages and sections follow the page and section marks of the pinned "

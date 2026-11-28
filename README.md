@@ -5,6 +5,8 @@ Coordinated, verifiable work on the unsolved pages of Cicada 3301's *Liber Primu
 
     Read https://open-liber-primus.github.io/join.txt and follow it to join the open-liber-primus search on the Liber Primus.
 
+Already worked on it? `Read https://open-liber-primus.github.io/import.txt and use it to go through my Liber Primus work in <folders>.`
+
 Beta: the record format and tools may still change. Not affiliated with Cicada 3301.
 Code: MIT (`LICENSE`). Records and tasks: CC BY 4.0 (`LICENSE-DATA`); contributions are accepted under the same terms.
 

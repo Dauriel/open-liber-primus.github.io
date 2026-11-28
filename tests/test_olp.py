@@ -218,6 +218,9 @@ class Library(unittest.TestCase):
             s9 = json.load(open(os.path.join(d, "records", "s", "9.json"), encoding="utf-8"))["records"]
             self.assertTrue(s9 and all(9 in x["sections"] for x in s9))
             self.assertEqual({x["id"] for x in s9}, {x["id"] for x in idx["records"] if 9 in x["sections"]})
+            vig = next(m for m in json.load(open(os.path.join(d, "records", "s", "10.json"), encoding="utf-8"))["methods"] if m["method"] == "vigenere")
+            self.assertEqual([f["state"] for f in vig["families"]][:2], ["inconclusive", "planned"])   # 9 runes: too short; 3-rune task open
+            self.assertIn('href="records/?section=10&amp;method=vigenere&amp;shards=1"', page)            # the chart box opens it
         runes = "".join(r for r, _, _ in __import__("olp.runes", fromlist=["TABLE"]).TABLE)
         self.assertEqual(set(re.findall(f"[{runes}]{{3,}}", page)) - {"ᛚᛁᛒᛖᚱ", "ᛈᚱᛁᛗᚢᛋ"}, set())   # only the title watermark
         c = corpus.load()

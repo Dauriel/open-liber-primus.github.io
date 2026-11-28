@@ -13,7 +13,7 @@ Pictures (colours from a validated palette; state is never colour alone: each st
                     whether the dead end EXCLUDES it (enough power) or is INCONCLUSIVE.
   Brute force       one row per distributed search; one cell per shard (chunk) and a progress bar.
   Dependencies      tasks in dependency order; every dependency sits above the diagonal."""
-import html, json, math, os, re
+import html, json, math, os, re, urllib.parse
 from . import corpus, records as R, tasks as TK, family as F, power as P, transforms as T, stats as STS, bits as BT
 from .runes import to_latin, TABLE, N
 from . import __version__ as VERSION
@@ -267,8 +267,8 @@ def tried_matrix(st):
             st["cells"][word.split(" ")[0]] = st["cells"].get(word.split(" ")[0], 0) + 1
             tip = f"segment {s['k']} · {fam_summary(fam)} · {word} · {cv['covered']:,} of {n:,} keys verified" + (f" · {len(rs)} records" if rs else "")
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if planned and not rs else ""
-            out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
-                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""}">{esc(mark)}</text></g>')
+            out.append(f'<a href="{esc(attempts_link(s["k"], method({"kind": "search", "family": fam})))}"><g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
+                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""}">{esc(mark)}</text></g></a>')
     out.append("</svg>")
     return "".join(out)
 
@@ -286,17 +286,46 @@ def fam_cell(st, fam, s):
     return ("planned" if planned else "none"), frac, rs
 
 
-def tried_grouped(st):
-    """Rows: METHODS (the op sequence without parameters), so the picture grows only with new kinds of method.
-    A cell sums up every family of that method on that segment; hover lists them."""
-    unsolved = [s for s in st["segs"] if not s["solved"]]
+def search_families(st):
+    """Every search family on a whole segment, from records and tasks, keyed by canonical JSON."""
     fams = {}
     for r in st["ok"]:
         if r["kind"] == "search" and set(r["region"]) == {"segment"}: fams.setdefault(R.canon(r["family"]), r["family"])
     for t in st["tasks"]:
         if t["kind"] == "search" and set(t["region"]) == {"segment"}: fams.setdefault(R.canon(t["family"]), t["family"])
+    return fams
+
+
+def attempts_link(k, m, rel=""):
+    return f"{rel}records/?" + urllib.parse.urlencode({"section": k, "method": m, "shards": 1})
+
+
+def method_summary(st, s):
+    """For one unsolved segment: each method, each family of it, its state, coverage, records and task (for the
+    records page panel and records/s/<k>.json)."""
+    if s["solved"]: return []
     groups = {}
-    for f in fams.values(): groups.setdefault(method({"kind": "search", "family": f}), []).append(f)
+    for f in search_families(st).values(): groups.setdefault(method({"kind": "search", "family": f}), []).append(f)
+    out = []
+    for m, fs in sorted(groups.items()):
+        rows = []
+        for f in sorted(fs, key=F.size):
+            state_, frac, rs = fam_cell(st, f, s)
+            t = next((t for t in st["tasks"] if t["kind"] == "search" and t["region"] == {"segment": s["k"]}
+                      and R.canon(t["family"]) == R.canon(f)), None)
+            rows.append({"family": fam_summary(f), "keys": F.size(f), "state": state_, "covered": round(frac, 6),
+                         "records": [r["id"] for r in rs], "task": t["id"] if t else "",
+                         "prompt": agent_prompt(t) if t and not t["_done_by"] else ""})
+        out.append({"method": m, "families": rows})
+    return out
+
+
+def tried_grouped(st):
+    """Rows: METHODS (the op sequence without parameters), so the picture grows only with new kinds of method.
+    A cell sums up every family of that method on that segment; hover lists them."""
+    unsolved = [s for s in st["segs"] if not s["solved"]]
+    groups = {}
+    for f in search_families(st).values(): groups.setdefault(method({"kind": "search", "family": f}), []).append(f)
     rows = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     lab, cw, ch = 300, 80, 34; W = lab + cw * len(unsolved) + 4; H = 34 + ch * len(rows) + 4
     out = [f'<svg class=tried viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="What has been tried: methods by unsolved section">']
@@ -318,11 +347,11 @@ def tried_grouped(st):
             else: fill, mark = "var(--empty)", ""
             word = {"lead": "LEAD", "excluded": "excluded", "inconclusive": "inconclusive", "part": "partly covered",
                     "claimed": "claimed (sampled)", "planned": "planned", "none": "not tried"}
-            tip = f"segment {s['k']} · {m}\n" + "\n".join(f"{fam_summary(f)}: {word[c]}" + (f" ({100 * fr:.1f}%)" if c == "part" else "") for f, c, fr, _ in cells)
+            tip = f"segment {s['k']} · {m} (click for the attempts)\n" + "\n".join(f"{fam_summary(f)}: {word[c]}" + (f" ({100 * fr:.1f}%)" if c == "part" else "") for f, c, fr, _ in cells)
             dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if n["planned"] and fill == "var(--empty)" else ""
             ink = " inv" if fill == PART else " dk" if fill in (DONE, STATUS["warning"]) else ""
-            out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
-                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{ink}">{esc(mark)}</text></g>')
+            out.append(f'<a href="{esc(attempts_link(s["k"], m))}"><g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
+                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{ink}">{esc(mark)}</text></g></a>')
     out.append("</svg>")
     return "".join(out)
 
@@ -520,7 +549,7 @@ def records_page(st, idx):
             f"<select id=r-method><option value=''>all methods</option>{opt([(m, m) for m in methods])}</select>"
             "<input id=r-q placeholder='search id, task, author, notes…'>"
             "<label class=chk><input type=checkbox id=r-shards> show brute-force shards</label></div>"
-            "<p id=r-count class='muted small'>Loading…</p><div class=scroll><table class=rtab><thead><tr><th>date</th><th>result</th>"
+            "<div id=r-focus></div><p id=r-count class='muted small'>Loading…</p><div class=scroll><table class=rtab><thead><tr><th>date</th><th>result</th>"
             "<th>section</th><th>record</th><th>what</th><th>by</th><th>verify</th></tr></thead><tbody id=r-body></tbody></table></div>"
             "<p><button id=r-more class=copy hidden>show more</button></p></section>")
 
@@ -981,7 +1010,8 @@ def build(d):
     def dump(obj, path): json.dump(obj, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     dump({"generated_by": f"open-liber-primus {VERSION}", "site": SITE, "count": len(idx), "records": idx}, os.path.join(rd, "index.json"))
     for sg in st["segs"]:
-        dump({"section": sg["k"], "records": [x for x in idx if sg["k"] in x["sections"]]}, os.path.join(rd, "s", f"{sg['k']}.json"))
+        dump({"section": sg["k"], "solved": bool(sg["solved"]), "methods": method_summary(st, sg),
+              "records": [x for x in idx if sg["k"] in x["sections"]]}, os.path.join(rd, "s", f"{sg['k']}.json"))
     page = head("Records · open-liber-primus", "../") + records_page(st, idx) + "</main>" + tail(data(), "../")
     open(os.path.join(rd, "index.html"), "w", encoding="utf-8").write(page)
     for sg in st["segs"]:

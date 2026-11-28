@@ -155,3 +155,5 @@ svg a .lnk{fill:var(--accent);text-decoration:underline}
 .chk{display:flex;align-items:center;gap:.4rem;font-size:14.5px;color:var(--muted)}
 .campline{margin:.4rem 0;font-size:15.5px}
 .filters input[type=checkbox]{min-width:0;flex:none;width:auto}.rtab td:nth-child(4) code{white-space:nowrap}
+.focus{border:1px solid var(--accent2);border-radius:4px;padding:.4rem 1.1rem .9rem;margin:.4rem 0 1rem;background:var(--raised)}
+.focus h3{margin:.6rem 0 .4rem}.focus td{font-size:15px}svg a{cursor:pointer}

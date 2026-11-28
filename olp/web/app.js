@@ -148,8 +148,33 @@
       count.textContent = `${hits.length.toLocaleString()} of ${all.length.toLocaleString()} records` + (shown < hits.length ? ` · showing ${shown.toLocaleString()}` : "");
       more.hidden = shown >= hits.length;
     }
+    // With a section AND a method chosen (e.g. a click on a box of "What has been tried"), a panel sums up every
+    // family of that method there, planned ones included, with the task prompt for what is still open.
+    const SJ = {}, focus = $("#r-focus");
+    const WORD = { lead: ["lead", "! lead"], excluded: ["excluded", "⊘ excluded"], inconclusive: ["inconclusive", "? inconclusive"],
+      part: ["shard", "in progress"], claimed: ["claimed", "~ claimed (sampled only)"], planned: ["open", "planned"], none: ["open", "not tried yet"] };
+    async function showFocus(sec, m) {
+      focus.replaceChildren(); if (sec === "" || !m) return;
+      try { SJ[sec] = SJ[sec] || await (await fetch(`s/${sec}.json`)).json(); } catch (e) { return; }
+      const g = (SJ[sec].methods || []).find(x => x.method === m); if (!g) return;
+      const box = el("div", "focus"); const h = el("h3", null, `${m} on section ${sec}`); box.append(h);
+      const tb = el("table"); tb.append(el("tr")); tb.firstChild.append(el("th", null, "family"), el("th", null, "keys"), el("th", null, "result"), el("th", null, "next"));
+      for (const f of g.families) {
+        const tr = el("tr"); const [cls, word] = WORD[f.state] || ["open", f.state];
+        const res = el("td"); res.append(el("span", "badge t-" + cls, f.state === "part" ? `${(100 * f.covered).toFixed(1)}% covered` : word));
+        if (f.records.length) res.append(el("div", "muted small", `${f.records.length} record${f.records.length > 1 ? "s" : ""}`));
+        const nx = el("td");
+        if (f.prompt) { const b = el("button", "copy", "copy agent prompt"); b.dataset.copy = f.prompt; nx.append(el("div", "muted small", "task " + f.task), b); }
+        else if (f.state === "none") nx.append(el("span", "muted small", "no task yet: propose one"));
+        tr.append(el("td", null, f.family), el("td", "num", f.keys.toLocaleString()), res, nx); tb.append(tr);
+      }
+      box.append(tb, el("p", "muted small", "Excluded rules out keys of exactly that form (no skipped runes); inconclusive means every key was tried but the section is too short to tell. The records behind each line are listed below."));
+      const a = el("a", null, `Section ${sec} page →`); a.href = `../s/${sec}/`; box.append(a);
+      focus.append(box);
+    }
     function apply() {
       const q = F.q.value.toLowerCase(), sec = F.section.value;
+      showFocus(sec, F.method.value);
       hits = all.filter(x => (!F.kind.value || x.kind === F.kind.value) && (!F.result.value || x.result === F.result.value)
         && (!sec || x.sections.includes(+sec)) && (!F.method.value || x.method === F.method.value)
         && (F.shards.checked || !x.shard || F.result.value === "shard")

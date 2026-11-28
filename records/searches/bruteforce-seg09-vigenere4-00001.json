@@ -1,0 +1,40 @@
+{
+ "id": "bruteforce-seg09-vigenere4-00001",
+ "kind": "search",
+ "region": {
+  "segment": 9
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 4
+    }
+   }
+  }
+ },
+ "size": 707281,
+ "best": {
+  "index": 52650,
+  "score": -6.296588
+ },
+ "outcome": "dead_end",
+ "range": [
+  28000,
+  56000
+ ],
+ "task": "bruteforce-seg09-vigenere4",
+ "author": "olp-baseline",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28",
+ "notes": "Shard 1 of the distributed 4-rune Vigenere brute force, run as a demonstration."
+}

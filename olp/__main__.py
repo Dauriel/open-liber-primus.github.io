@@ -3,13 +3,17 @@
   fetch                         download and sha256-check the pinned corpus
   show REGION [RECIPE]          decrypt a region with a recipe (JSON or @file) and print text + evidence
   measure STAT REGION [PARAMS] [--null K high|low] [--out FILE]   compute a statistic (and a shuffle null)
-  search FAMILY REGION [--out FILE]   run every member of a family (JSON or @file) and report the best
-  check [FILES...]              verify records (default: all of records/); exit 1 if any is rejected
+  search FAMILY REGION [--range LO HI] [--out FILE]   run the members of a family (JSON or @file) and report the best
+  search --task ID [--range LO HI] [--out FILE]        the same, with the family and region of a search task
+  shard TASK [--first]          brute force: pick an uncovered shard of a search task (random unless --first) and
+                                print the command that runs it
+  check [--quick] [FILES...]    verify records (default: all of records/); exit 1 if any is rejected
+                                (--quick: don't replay every member of each search)
   status                        what has been done, by section and page
   site [DIR]                    build the static site (default: site/)
 REGION is JSON: '{"segment": 9}', '{"page": 30}', '{"pages": [30, 32]}', '{"span": [6409, 6600]}'."""
-import datetime, json, math, os, sys
-from . import corpus, records as R, score as S, bits as B, family as F, stats as ST, transforms as T
+import datetime, json, math, os, random, sys
+from . import corpus, records as R, score as S, bits as B, family as F, stats as ST, transforms as T, tasks as TK
 from .runes import to_latin
 
 def arg_json(s):
@@ -54,24 +58,46 @@ def main(argv):
         if out: write(stamp(rec), out[0])
         return 0
     if cmd == "search":
-        out = opt(args, "--out"); fam, region = arg_json(args[0]), arg_json(args[1])
+        out = opt(args, "--out"); rng = opt(args, "--range", 2); task = opt(args, "--task")
+        if task:
+            t = next(t for t in TK.load() if t["id"] == task[0]); fam, region = t["family"], t["region"]
+        else: fam, region = arg_json(args[0]), arg_json(args[1])
         c = corpus.load(); a, b = c.span(region); n = F.size(fam); best = (-math.inf, -1)
-        for i in range(n):
+        lo, hi = (int(rng[0]), int(rng[1])) if rng else (0, n); m = hi - lo
+        for i in range(lo, hi):
             s = S.score(T.apply(F.member(fam, i), c.runes[a:b], list(range(a, b))))
             if s > best[0]: best = (s, i)
-            if n > 1000 and i % (n // 20) == 0: print(f"  {i}/{n}", file=sys.stderr)
+            if m > 1000 and (i - lo) % (m // 20) == 0: print(f"  {i - lo}/{m}", file=sys.stderr)
         top = T.apply(F.member(fam, best[1]), c.runes[a:b], list(range(a, b)))
         ev = S.evidence(top, R.search_bits(fam, best[1], b - a))
         rec = {"kind": "search", "region": region, "family": fam, "size": n,
                "best": {"index": best[1], "score": round(best[0], 6)}, "outcome": "lead" if ev["significant"] else "dead_end"}
+        if rng: rec["range"] = [lo, hi]
+        if task: rec["task"] = task[0]
         print(json.dumps(ev)); print("best member:", json.dumps(F.member(fam, best[1])), "\n", to_latin(top)[:120])
         if out: write(stamp(rec), out[0])
         return 0
+    if cmd == "shard":
+        first = "--first" in args; args = [x for x in args if x != "--first"]
+        t = next(t for t in TK.load() if t["id"] == args[0]); n = F.size(t["family"])
+        pairs = [(r, R.check(r, replay=False)) for r in R.load_all()]
+        cv = TK.coverage(t, pairs); grid = TK.shards(t, n)
+        def covered(lo, hi): return any(a <= lo and hi <= b for a, b in cv["intervals"])
+        todo = [(j, lo, hi) for j, (lo, hi) in enumerate(grid) if not covered(lo, hi)]
+        print(f"{t['id']}: {n:,} members in {len(grid)} shards; {cv['covered']:,} covered ({100 * cv['covered'] / n:.2f}%), {len(todo)} shards open"
+              + (f"; LEAD in {', '.join(cv['leads'])}" if cv["leads"] else ""))
+        if not todo: return 0
+        j, lo, hi = todo[0] if first else random.choice(todo)
+        rid = f"{t['id']}-{j:05d}"
+        print(f"shard {j}: members {lo}..{hi - 1}. First check nobody has it open:  gh pr list --search {rid}")
+        print(f"  bin/olp search --task {t['id']} --range {lo} {hi} --out records/searches/{rid}.json")
+        return 0
     if cmd == "check":
+        quick = "--quick" in args; args = [x for x in args if x != "--quick"]
         recs = [dict(json.load(open(f, encoding="utf-8")), _file=f) for f in args] if args else R.load_all()
         bad = 0
         for r in recs:
-            res = R.check(r); stem = os.path.splitext(os.path.basename(r["_file"]))[0]
+            res = R.check(r, replay=not quick); stem = os.path.splitext(os.path.basename(r["_file"]))[0]
             if r.get("id") != stem: res = {"status": "rejected", "reason": f"id {r.get('id')!r} must equal the file name {stem!r}"}
             bad += res["status"] == "rejected"
             print(f"{res['status'].upper():13} {R.proof_id(r)[:16]}  {r['_file']}  {res.get('reason', '')}")

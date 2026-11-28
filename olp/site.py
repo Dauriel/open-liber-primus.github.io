@@ -1,33 +1,81 @@
-"""The public face: `olp status` (text) and `olp site` (one static HTML page, inline SVG, no JavaScript library),
-both built from the same state: every record re-checked, every task matched.
+"""The public face: `olp status` (text) and `olp site` (one static page for GitHub Pages), both built from the same
+state: every record re-checked (quick mode: each search's best and outcome re-derived; the full replay ran when its
+pull request was checked, and `olp check` repeats it), every task matched.
 
-Pictures (colours from a validated palette; state is never colour alone: icons and labels go with it):
-  Book map        - one cell per page of the transcription; solved pages green with a check mark, pages with a
-                    lead amber with "!", other pages shaded by how much verified work touches them (light = none).
-  Dependency matrix - tasks in dependency order; a mark above the diagonal at (row i, column j) means task j uses
-                    task i; the diagonal shows each task's state. Everything sits above the diagonal by construction.
-  Section table   - what is solved and by which recipe, which families were searched, what was measured."""
-import html, json, math, os
-from . import corpus, records as R, tasks as TK
-from .runes import to_latin
+The page never contains the transcription. The page reader's JavaScript (olp/web/app.js) fetches the pinned file from
+GitHub in the visitor's browser, checks its sha256 and the rune stream's hash, and only then shows runes; the page
+itself carries positions (pages, lines, word marks), records and the plaintext of the solved sections.
+
+Pictures (colours from a validated palette; state is never colour alone: each state has a mark and a label):
+  Book map          one cell per page; solved ✓ green, lead ! amber, else shaded by verified work (light = none).
+  What was tried    method x segment: how much of each search family is covered on each unsolved segment, and
+                    whether the dead end EXCLUDES it (enough power) or is INCONCLUSIVE.
+  Brute force       one row per distributed search; one cell per shard (chunk) and a progress bar.
+  Dependencies      tasks in dependency order; every dependency sits above the diagonal."""
+import html, json, math, os, re
+from . import corpus, records as R, tasks as TK, family as F, power as P
+from .runes import to_latin, TABLE
 
 STATUS = {"good": "#0aac23", "warning": "#fbb315"}
 SEQ = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]   # blue ramp, 100..700
+WEB = os.path.join(os.path.dirname(__file__), "web")
+
+RESOURCES = [   # links checked 2026-11-28; the community's own places come first
+    ("Community", [
+        ("Cicada Solvers Discord", "https://discord.gg/WZbqkVx", "Where the Liber Primus work happens day to day: ideas here become tasks there."),
+        ("Uncovering Cicada wiki", "https://uncovering-cicada.fandom.com/", "The community wiki: history of every puzzle, the Liber Primus pages, methods tried."),
+        ("cicada-solvers on GitHub", "https://github.com/cicada-solvers", "Tools and data from the solver community."),
+        ("rtkd/iddqd", "https://github.com/rtkd/iddqd", "The transcription this site pins, with translations of the solved pages."),
+    ]),
+    ("Watch", [
+        ("The Why Files: Solving Cicada 3301", "https://www.youtube.com/watch?v=3ZfKfkuYwyM",
+         "Shout-out to The Why Files: the best introduction to the whole story, puzzles and Liber Primus included (2023)."),
+        ("CicadaCast: Cracking the Liber Primus after 10 years", "https://www.youtube.com/watch?v=Seej1Kq5c20", "Where the Liber Primus work stands, from the solvers' side."),
+        ("DEF CON 31: Cracking Cicada 3301, the future of collaborative puzzle-solving",
+         "https://media.defcon.org/DEF%20CON%2031/DEF%20CON%2031%20presentations/Taiiwo%20Artorias%20Puck%20TheClockworkBird%20-%20Cracking%20Cicada%203301%20The%20Future%20of%20Collaborative%20Puzzle-Solving.pdf",
+         "Slides by Taiiwo, Artorias, Puck and TheClockworkBird on organising the solving effort."),
+    ]),
+    ("Read", [
+        ("Cicada 3301 on Wikipedia", "https://en.wikipedia.org/wiki/Cicada_3301", "A neutral overview with sources."),
+    ]),
+]
+
+
+def tier(r):
+    """The evidence tier of a passing record, as (key, mark, label)."""
+    res = r["_res"]
+    if r["kind"] == "solution": return ("solved", "✓", "solved")
+    if r["kind"] == "measurement": return ("fact", "●", "fact")
+    if r["outcome"] == "lead": return ("lead", "!", "lead")
+    if res.get("status") == "spot-checked": return ("claimed", "~", "claimed (sampled)")
+    return ("excluded", "⊘", "excluded") if res.get("excludes") else ("inconclusive", "?", "inconclusive")
 
 
 def state():
     c = corpus.load()
     recs = R.load_all()
     for r in recs:
-        res = R.check(r)
+        res = R.check(r, replay=False)
         stem = os.path.splitext(os.path.basename(r["_file"]))[0]
         if r.get("id") != stem: res = {"status": "rejected", "reason": "id differs from file name"}
         r["_res"] = res
         a, b = c.span(r["region"]); r["_span"] = (a, b)
+        if res["status"] != "rejected": r["_tier"] = tier(r)
     ok = [r for r in recs if r["_res"]["status"] != "rejected"]
+    pairs = [(r, r["_res"]) for r in ok]
     tasks = TK.order(TK.load())
     for t in tasks:
-        t["_done_by"] = [r["id"] for r in ok if TK.satisfies(t, r, r["_res"]["status"])]
+        t["_done_by"] = TK.done_by(t, pairs)
+        if t["kind"] == "search":
+            n = F.size(t["family"]); cv = TK.coverage(t, pairs)
+            def cell(lo, hi):
+                if any(r["id"] in cv["leads"] for r in ok if r["kind"] == "search" and R.shard(r)[0] < hi and lo < R.shard(r)[1]
+                       and R.canon(r["family"]) == R.canon(t["family"]) and R.canon(r["region"]) == R.canon(t["region"])): return "lead"
+                got = sum(max(0, min(hi, b) - max(lo, a)) for a, b in cv["intervals"])
+                return "done" if got == hi - lo else ("part" if got else "open")
+            t["_campaign"] = {"size": n, "covered": cv["covered"], "claimed": cv["claimed"], "leads": cv["leads"],
+                              "fid": TK.family_id(t["family"], t["region"]), "shards": [cell(lo, hi) for lo, hi in TK.shards(t, n)],
+                              "shard_size": int(t.get("shard_size", n))}
     segs = []
     for k in range(len(c.seg_start)):
         a, b = c.span({"segment": k})
@@ -35,19 +83,20 @@ def state():
         touch = [r for r in ok if r["_span"][0] < b and a < r["_span"][1]]
         sol = [r for r in touch if r["kind"] == "solution" and r["_span"] == (a, b)]
         lead = [r for r in touch if r["kind"] == "search" and r["outcome"] == "lead"]
-        segs.append({"k": k, "span": (a, b), "pages": pages, "solved": sol, "lead": lead, "records": touch})
+        segs.append({"k": k, "span": (a, b), "pages": pages, "solved": sol, "lead": lead, "records": touch,
+                     "tried": sum(R.shard(r)[1] - R.shard(r)[0] for r in touch if r["kind"] == "search")})
     pages = []
     for i in range(len(c.page_start)):
         a, b = c.span({"page": i})
         seg = next(s for s in segs if s["span"][0] <= a < s["span"][1])
         touch = [r for r in ok if r["_span"][0] < b and a < r["_span"][1]]
-        work = sum(r["size"] if r["kind"] == "search" else 1 for r in touch)   # keys tried + measurements
+        work = sum((R.shard(r)[1] - R.shard(r)[0]) if r["kind"] == "search" else 1 for r in touch)   # keys tried + measurements
         pages.append({"i": i, "span": (a, b), "seg": seg["k"], "solved": bool(seg["solved"]),
                       "lead": bool(seg["lead"]), "n": work, "records": touch})
     return {"corpus": c, "records": recs, "ok": ok, "tasks": tasks, "segs": segs, "pages": pages}
 
 
-def fam_summary(fam):
+def fam_summary(fam, short=False):
     def step(s):
         if isinstance(s, dict) and set(s) == {"var"}:
             d = fam["vars"][s["var"]]
@@ -59,6 +108,7 @@ def fam_summary(fam):
                 d = fam["vars"][v["var"]]
                 if "range" in d: ps.append(f"{k}∈{d['range'][0]}..{d['range'][1]}")
                 elif "tuples" in d: ps.append(f"{k}∈29^{d['tuples']['length']}")
+                elif short and len(d["values"]) > 2: ps.append(f"{len(d['values'])} {k}s")
                 else: ps.append(f"{k}∈{{{','.join(map(str, d['values']))}}}")
             else: ps.append(f"{k}={v}")
         return s["op"] + (f"({', '.join(ps)})" if ps else "")
@@ -74,24 +124,32 @@ def recipe_summary(steps):
     return " → ".join(out) or "none (plain runes)"
 
 
+def summary(r):
+    if r["kind"] == "solution": return recipe_summary(r["recipe"])
+    if r["kind"] == "search":
+        lo, hi = R.shard(r); part = f" · members {lo:,}..{hi - 1:,}" if "range" in r else ""
+        return f"{fam_summary(r['family'])} · {hi - lo:,} of {r['size']:,} keys{part}"
+    p = r["_res"].get("p_value")
+    return f"{r['statistic']} = {json.dumps(r['value'])[:60]}" + (f" · shuffle p = {p:.4f}" if p else "")
+
+
 def status_text():
     st = state(); c = st["corpus"]; L = []
     n_sol = sum(1 for s in st["segs"] if s["solved"]); runes_sol = sum(s["span"][1] - s["span"][0] for s in st["segs"] if s["solved"])
     L.append(f"Liber Primus: {len(c.runes)} runes, {len(st['segs'])} segments, {len(st['pages'])} pages")
     L.append(f"solved: {n_sol}/{len(st['segs'])} segments, {runes_sol} runes ({100 * runes_sol / len(c.runes):.1f}%)")
-    L.append(f"records: {len(st['ok'])} pass of {len(st['records'])};  tasks done: {sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}\n")
+    L.append(f"records: {len(st['ok'])} pass of {len(st['records'])} (quick check; `olp check` replays in full);  tasks done: {sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}\n")
     for s in st["segs"]:
         a, b = s["span"]; pg = f"pages {s['pages'][0]}-{s['pages'][-1]}" if s["pages"] else ""
         tag = "SOLVED" if s["solved"] else ("LEAD" if s["lead"] else "open")
         L.append(f"segment {s['k']:2}  {pg:13} {b - a:5} runes  {tag:6}")
-        for r in s["solved"]: L.append(f"    solution  {r['id']}: {recipe_summary(r['recipe'])}")
         for r in s["records"]:
-            if r["kind"] == "search":
-                ev = r["_res"].get("evidence", {})
-                L.append(f"    search    {fam_summary(r['family'])}  ({r['size']} members, {r['_res']['status']}, {r['outcome']}, best z={ev.get('z')})")
-            elif r["kind"] == "measurement":
-                p = r["_res"].get("p_value"); v = r["value"]
-                L.append(f"    measure   {r['statistic']} = {json.dumps(v)[:60]}" + (f"  (shuffle p={p:.4f})" if p else "") + ("" if r["_span"] == (a, b) else f"  [region {json.dumps(r['region'])}]"))
+            if r["kind"] == "measurement" and r["_span"] != (a, b): continue
+            L.append(f"    {r['_tier'][2]:17} {r['id']}: {summary(r)}")
+    L.append("\nbrute force:")
+    for t in st["tasks"]:
+        if "_campaign" in t and "shard_size" in t:
+            cp = t["_campaign"]; L.append(f"  {t['id']:30} {100 * cp['covered'] / cp['size']:6.2f}%  {cp['shards'].count('done')}/{len(cp['shards'])} shards  (bin/olp shard {t['id']})")
     L.append("\nopen tasks:")
     for t in st["tasks"]:
         if not t["_done_by"]: L.append(f"  {t['id']:30} {t['title']}")
@@ -99,33 +157,83 @@ def status_text():
 
 
 def esc(x): return html.escape(str(x), quote=True)
+def codify(x): return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(x))
 
 
 def book_map(st, cols=12, cell=46, gap=4):
     pages = st["pages"]; rows = math.ceil(len(pages) / cols)
-    W, H = cols * (cell + gap) + 40, rows * (cell + gap) + 30
+    W, H = cols * (cell + gap) + 4, rows * (cell + gap) + 4
     mx = max([math.log10(p["n"] + 1) for p in pages if not p["solved"]] + [1])
-    out = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Book map: one cell per page">']
+    out = [f'<svg class=bookmap viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Book map: one cell per page">']
     for p in pages:
-        x = 30 + (p["i"] % cols) * (cell + gap); y = 10 + (p["i"] // cols) * (cell + gap)
+        x = 2 + (p["i"] % cols) * (cell + gap); y = 2 + (p["i"] // cols) * (cell + gap)
         if p["solved"]: fill, icon = STATUS["good"], "✓"
         elif p["lead"]: fill, icon = STATUS["warning"], "!"
         else:
             fill = "var(--empty)" if p["n"] == 0 else SEQ[min(len(SEQ) - 1, round((len(SEQ) - 1) * math.log10(p["n"] + 1) / mx))]; icon = ""
         kinds = {}
-        for r in p["records"]: kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+        for r in p["records"]: kinds[r["_tier"][2]] = kinds.get(r["_tier"][2], 0) + 1
         tip = f"page {p['i']} · segment {p['seg']} · {'SOLVED' if p['solved'] else 'LEAD' if p['lead'] else 'open'} · " + \
               (", ".join(f"{v} {k}" for k, v in sorted(kinds.items())) or "nothing tried yet") + (f" · {p['n']:,} keys tried + measurements" if p["n"] else "")
-        out.append(f'<a href="#seg{p["seg"]}"><g class="cell"><title>{esc(tip)}</title>'
+        dark = not p["solved"] and not p["lead"] and fill in SEQ[3:]
+        out.append(f'<a href="#page-{p["i"]}" data-page="{p["i"]}"><g class="cell"><title>{esc(tip)}</title>'
                    f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="4" fill="{fill}"/>'
-                   f'<text x="{x + 5}" y="{y + 14}" class="pn">{p["i"]}</text>'
+                   f'<text x="{x + 5}" y="{y + 14}" class="pn{" inv" if dark else ""}">{p["i"]}</text>'
                    f'<text x="{x + cell / 2}" y="{y + cell / 2 + 8}" class="ic" text-anchor="middle">{icon}</text></g></a>')
     out.append("</svg>")
     return "".join(out)
 
 
-def dep_matrix(st, cell=14):
-    ts = st["tasks"]; n = len(ts); idx = {t["id"]: i for i, t in enumerate(ts)}; lab = 210
+def tried_matrix(st):
+    """Rows: search families; columns: unsolved segments; cell: share of the family covered there and its tier."""
+    unsolved = [s for s in st["segs"] if not s["solved"]]
+    fams = {}
+    for r in st["ok"]:
+        if r["kind"] == "search" and set(r["region"]) == {"segment"}: fams.setdefault(R.canon(r["family"]), r["family"])
+    for t in st["tasks"]:
+        if t["kind"] == "search" and set(t["region"]) == {"segment"}: fams.setdefault(R.canon(t["family"]), t["family"])
+    rows = sorted(fams.values(), key=lambda f: (F.size(f), fam_summary(f)))
+    lab, cw, ch = 400, 62, 30; W = lab + cw * len(unsolved) + 4; H = 34 + ch * len(rows) + 4
+    out = [f'<svg class=tried viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="What has been tried: search families by unsolved segment">']
+    for j, s in enumerate(unsolved):
+        out.append(f'<text x="{lab + j * cw + cw / 2}" y="20" text-anchor="middle" class="ax">seg {s["k"]}</text>')
+    for i, fam in enumerate(rows):
+        y = 34 + i * ch; n = F.size(fam)
+        out.append(f'<text x="{lab - 10}" y="{y + ch / 2 + 4}" text-anchor="end" class="ax">{esc(fam_summary(fam, short=True))} <tspan class=muted>· {n:,} keys</tspan></text>')
+        for j, s in enumerate(unsolved):
+            x = lab + j * cw
+            rs = [r for r in st["ok"] if r["kind"] == "search" and r["region"] == {"segment": s["k"]} and R.canon(r["family"]) == R.canon(fam)]
+            t = {"region": {"segment": s["k"]}, "family": fam}
+            cv = TK.coverage(t, [(r, r["_res"]) for r in rs]); frac = cv["covered"] / n
+            planned = any(tk["kind"] == "search" and tk["region"] == t["region"] and R.canon(tk["family"]) == R.canon(fam) for tk in st["tasks"])
+            if cv["leads"]: fill, mark, word = STATUS["warning"], "!", "lead"
+            elif frac >= 1:
+                exc = all(r["_res"].get("excludes") for r in rs if r["id"] in cv["records"])
+                fill, mark, word = (SEQ[5], "⊘", "excluded") if exc else ("var(--open)", "?", "inconclusive (too short to tell)")
+            elif frac > 0: fill, mark, word = SEQ[1], f"{100 * frac:.0f}%" if frac >= 0.01 else "<1%", "partly covered"
+            elif cv["claimed"]: fill, mark, word = "var(--empty)", "~", "claimed (sampled only)"
+            else: fill, mark, word = "var(--empty)", "", "planned (a task exists)" if planned else "not tried"
+            tip = f"segment {s['k']} · {fam_summary(fam)} · {word} · {cv['covered']:,} of {n:,} keys verified" + (f" · {len(rs)} records" if rs else "")
+            dash = ' stroke="var(--muted)" stroke-dasharray="3 2"' if planned and not rs else ""
+            out.append(f'<g class=cell><title>{esc(tip)}</title><rect x="{x + 3}" y="{y + 3}" width="{cw - 6}" height="{ch - 6}" rx="4" fill="{fill}"{dash}/>'
+                       f'<text x="{x + cw / 2}" y="{y + ch / 2 + 4}" text-anchor="middle" class="mk{" inv" if fill == SEQ[5] else " dk" if fill in (SEQ[1], STATUS["warning"]) else ""}">{esc(mark)}</text></g>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def shard_grid(cp, cell=12, gap=3, cols=25):
+    n = len(cp["shards"]); rows = math.ceil(n / cols); W = min(n, cols) * (cell + gap); H = rows * (cell + gap)
+    fill = {"done": SEQ[5], "part": SEQ[1], "open": "var(--empty)", "lead": STATUS["warning"]}
+    word = {"done": "verified", "part": "partly verified", "open": "open: take it", "lead": "LEAD"}
+    out = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" class=shards role="img" aria-label="shards">']
+    for j, s in enumerate(cp["shards"]):
+        x = (j % cols) * (cell + gap); y = (j // cols) * (cell + gap); lo = j * cp["shard_size"]
+        out.append(f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{fill[s]}"><title>shard {j} · members {lo:,}..{min(lo + cp["shard_size"], cp["size"]) - 1:,} · {word[s]}</title></rect>')
+    out.append("</svg>"); return "".join(out)
+
+
+def dep_matrix(st, cell=13):
+    ts = st["tasks"]; n = len(ts); lab = 200
     W, H = lab + n * cell + 10, lab + n * cell + 10
     out = [f'<svg class=matrix viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Task dependency matrix">']
     for i, t in enumerate(ts):
@@ -136,7 +244,7 @@ def dep_matrix(st, cell=14):
             x = lab + j * cell
             if j == i:
                 done = bool(t["_done_by"]); fill = STATUS["good"] if done else "var(--open)"
-                tip = f"{t['id']}: {t['title']} · {'DONE by ' + ', '.join(t['_done_by']) if done else 'open'}"
+                tip = f"{t['id']}: {t['title']} · {'DONE by ' + ', '.join(t['_done_by'][:3]) + ('…' if len(t['_done_by']) > 3 else '') if done else 'open'}"
                 out.append(f'<g><title>{esc(tip)}</title><rect x="{x + 1}" y="{y + 1}" width="{cell - 2}" height="{cell - 2}" rx="2" fill="{fill}"/>'
                            + (f'<text x="{x + cell / 2}" y="{y + cell - 3}" text-anchor="middle" class="mi">✓</text>' if done else "") + "</g>")
             elif j > i and t["id"] in ts[j].get("depends_on", []):
@@ -147,69 +255,203 @@ def dep_matrix(st, cell=14):
     return "".join(out)
 
 
-CSS = """
-:root{--surface:#ffffff;--text:#191919;--muted:#666666;--empty:#efefef;--open:#d0d0d0;--grid:#c8c8c8;--line:#e3e3e3}
-@media (prefers-color-scheme: dark){:root{--surface:#191919;--text:#efefef;--muted:#9c9c9c;--empty:#2a2a2a;--open:#4a4a4a;--grid:#444;--line:#333}}
-body{background:var(--surface);color:var(--text);font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem}
-h1{font-size:1.6rem;margin-bottom:.2rem} h2{font-size:1.15rem;margin-top:2.2rem} .muted{color:var(--muted)}
-.tiles{display:flex;gap:1rem;flex-wrap:wrap;margin:1.2rem 0}.tile{border:1px solid var(--line);border-radius:8px;padding:.7rem 1rem;min-width:150px}
-.tile b{display:block;font-size:1.6rem}.legend{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
-svg text{fill:var(--text)} .pn{font-size:10px;fill:var(--muted)} .ic{font-size:20px;font-weight:700;fill:#191919}
-.ml{font-size:9px;fill:var(--muted)} .mi{font-size:9px;fill:#191919} .cell:hover rect{stroke:var(--text);stroke-width:2}
-table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
-code{font-size:12px} .pt{word-break:break-all} .matrix{max-width:820px} .ok{color:#0aac23} .tag{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
-"""
+def badge(r): k, m, w = r["_tier"]; return f"<span class='badge t-{k}'>{m} {esc(w)}</span>"
+
+
+def agent_prompt(t):
+    return (f"Read AGENTS.md in github.com/Dauriel/open-liber-primus and work on task {t['id']}: {t['title']}. "
+            "Report back with a record that `bin/olp check` verifies, a dead end included.")
+
+
+def page_data(st):
+    c = st["corpus"]
+    plain = []
+    for s in st["segs"]:
+        for r in s["solved"][:1]:
+            a, b = s["span"]; plain.append({"a": a, "out": R.transforms.apply(r["recipe"], c.runes[a:b], list(range(a, b))), "by": r["id"]})
+    src = corpus.source()
+    recs = []
+    for r in st["ok"]:
+        recs.append({"id": r["id"], "file": r["_file"], "kind": r["kind"], "span": r["_span"], "tier": r["_tier"][0], "mark": r["_tier"][1],
+                     "label": r["_tier"][2], "summary": summary(r), "author": r.get("author"), "date": r.get("date"),
+                     "proof": R.proof_id(r)[:16], "notes": r.get("notes", ""), "agent": r.get("agent", ""), "model": r.get("model", "")})
+    return {"source": {"url": src["url"], "sha256": src["sha256"], "rune_hash": R.output_hash(c.runes), "n": len(c.runes)},
+            "runes": [[g, lat[0]] for g, _, lat in TABLE],
+            "pages": [p["span"] for p in st["pages"]], "page_seg": [p["seg"] for p in st["pages"]],
+            "segments": [s["span"] for s in st["segs"]], "lines": c.line_start, "words": sorted(c.word_start),
+            "plain": plain, "records": recs}
 
 
 def build(d):
     st = state(); c = st["corpus"]; os.makedirs(d, exist_ok=True)
     n_sol = sum(1 for s in st["segs"] if s["solved"]); runes_sol = sum(s["span"][1] - s["span"][0] for s in st["segs"] if s["solved"])
-    fams = {R.canon(r["family"]) for r in st["ok"] if r["kind"] == "search"}
-    tried = sum(r["size"] for r in st["ok"] if r["kind"] == "search")
+    tried = sum(R.shard(r)[1] - R.shard(r)[0] for r in st["ok"] if r["kind"] == "search")
+    camps = [t for t in st["tasks"] if "_campaign" in t and "shard_size" in t]
+    tiers = {}
+    for r in st["ok"]: tiers[r["_tier"][0]] = tiers.get(r["_tier"][0], 0) + 1
+    css = open(os.path.join(WEB, "style.css"), encoding="utf-8").read()
+    js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
+    data = json.dumps(page_data(st), separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     H = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-         f"<title>open-liber-primus</title><style>{CSS}</style><body>",
-         "<h1>open-liber-primus</h1><p class=muted>Coordinated, verifiable work on the Liber Primus. Every claim below was "
-         "re-derived from the pinned transcription by <code>olp check</code>; nothing here is taken on trust.</p>",
+         f"<title>open-liber-primus</title><style>{css}</style><body>",
+         "<header class=hero><div class=wrap><p class=eyebrow>Cicada 3301 · Liber Primus</p><h1>open-liber-primus</h1>"
+         "<p class=lede>One shared, machine-checked record of the work on the Liber Primus: what is solved, what was tried and "
+         "ruled out, and what is still open. Anyone can point an AI agent here, donate some tokens, and bring back a result "
+         "every other contributor can re-verify on their own machine in seconds.</p>"
          "<div class=tiles>"
-         f"<div class=tile><b>{n_sol}/{len(st['segs'])}</b>segments solved</div>"
-         f"<div class=tile><b>{100 * runes_sol / len(c.runes):.1f}%</b>of {len(c.runes)} runes solved</div>"
-         f"<div class=tile><b>{len(st['ok'])}</b>verified records</div>"
-         f"<div class=tile><b>{tried:,}</b>keys tried in {len(fams)} search families</div>"
-         f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b>tasks done</div></div>",
-         "<h2>Book map: what has been solved and tried, page by page</h2><p class=muted>Pages and segments are numbered by the "
-         "page and segment marks of the pinned transcription (72 pages, 18 segments), not by the community's page numbers.</p>",
+         f"<div class=tile><b>{100 * runes_sol / len(c.runes):.1f}%</b><span>of {len(c.runes):,} runes solved</span></div>"
+         f"<div class=tile><b>{n_sol}/{len(st['segs'])}</b><span>sections solved</span></div>"
+         f"<div class=tile><b>{tried:,}</b><span>keys tried, every one replayable</span></div>"
+         f"<div class=tile><b>{tiers.get('excluded', 0)}</b><span>methods ruled out with enough power</span></div>"
+         f"<div class=tile><b>{sum(1 for t in st['tasks'] if t['_done_by'])}/{len(st['tasks'])}</b><span>tasks done</span></div>"
+         "</div></div></header>",
+         "<nav><div class=wrap><a href=#book>Book</a><a href=#tried>What was tried</a><a href=#brute>Brute force</a>"
+         "<a href=#verify>How we verify</a><a href=#tasks>Tasks</a><a href=#records>Records</a><a href=#resources>Resources</a>"
+         "<a href=#contribute class=cta>Contribute</a></div></nav><main class=wrap>",
+         # --- book
+         "<section id=book><h2>The book, page by page</h2><p class=muted>Every page of the transcription. Click one to read its "
+         "runes and see everything that has been tried on it. Pages and sections follow the page and section marks of the pinned "
+         "transcription (72 pages, 18 sections), not the community's page numbers.</p>"
          "<div class=legend>"
-         f"<span><span class=sw style='background:{STATUS['good']}'></span>✓ solved</span>"
-         f"<span><span class=sw style='background:{STATUS['warning']}'></span>! lead (significant, not yet a solution)</span>"
-         "<span><span class=sw style='background:var(--empty)'></span>nothing tried</span>"
-         f"<span><span class=sw style='background:{SEQ[1]}'></span><span class=sw style='background:{SEQ[3]}'></span><span class=sw style='background:{SEQ[6]}'></span>work touching the page: keys tried in verified searches + measurements, log scale (light to dark = little to much). A page split between two segments collects the work on both.</span>"
-         "</div>", book_map(st), "<p class=muted>Hover a page for what touched it; click to jump to its segment.</p>",
-         "<h2>Tasks and how they depend on each other</h2><p class=muted>Tasks are listed in dependency order, so every "
-         "dependency sits above the diagonal: a blue mark in row <i>i</i>, column <i>j</i> means task <i>j</i> builds on task <i>i</i>. "
-         "The diagonal is each task's state (green ✓ done, grey open).</p>", dep_matrix(st),
-         "<h2>Segments</h2><table><tr><th>segment</th><th>pages</th><th>runes</th><th>state</th><th>what is known</th></tr>"]
-    for s in st["segs"]:
-        a, b = s["span"]; pg = f"{s['pages'][0]}–{s['pages'][-1]}" if s["pages"] else ""
-        tag = "<span class=ok>✓ solved</span>" if s["solved"] else ("! lead" if s["lead"] else "open")
-        items = []
-        for r in s["solved"]: items.append(f"<b>solution</b> <code>{esc(r['id'])}</code>: {esc(recipe_summary(r['recipe']))}<br><span class='muted pt'>{esc(to_latin(R.transforms.apply(r['recipe'], c.runes[a:b], list(range(a, b))))[:160])}…</span>")
-        for r in s["records"]:
-            if r["kind"] == "search":
-                ev = r["_res"].get("evidence", {})
-                items.append(f"<b>search</b> {esc(fam_summary(r['family']))} · {r['size']:,} keys · <span class=tag>{esc(r['_res']['status'])}</span> {esc(r['outcome'].replace('_', ' '))} (best z={ev.get('z')})")
-            elif r["kind"] == "measurement" and r["_span"] == (a, b):
-                p = r["_res"].get("p_value")
-                items.append(f"<b>measure</b> {esc(r['statistic'])} = <code>{esc(json.dumps(r['value'])[:70])}</code>" + (f" · shuffle p = {p:.4f}" if p else ""))
-        H.append(f"<tr id=seg{s['k']}><td>{s['k']}</td><td>{pg}</td><td>{b - a}</td><td>{tag}</td><td>{'<br>'.join(items) or '<span class=muted>nothing yet</span>'}</td></tr>")
-    H.append("</table><h2>Open tasks</h2><table><tr><th>task</th><th>kind</th><th>statement</th><th>uses</th></tr>")
+         f"<span><i class=sw style='background:{STATUS['good']}'></i>✓ solved</span>"
+         f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span>"
+         "<span><i class=sw style='background:var(--empty)'></i>nothing tried</span>"
+         f"<span><i class=sw style='background:{SEQ[1]}'></i><i class=sw style='background:{SEQ[3]}'></i><i class=sw style='background:{SEQ[6]}'></i>"
+         "verified work on the page (keys tried + measurements, log scale)</span></div>",
+         "<div class=bookgrid><div>", book_map(st), "</div><div id=reader class=reader><p class=muted>Pick a page. Your browser "
+         "fetches the pinned transcription from GitHub and checks its sha256 before showing a single rune; the transcription is "
+         "never copied onto this site.</p></div></div></section>",
+         # --- tried
+         "<section id=tried><h2>What has been tried</h2><p class=muted>Each row is a family of keys, each column an unsolved "
+         "section. A cell says how much of that family is covered by verified searches there, and what the result means.</p>"
+         "<div class=legend>"
+         f"<span><i class=sw style='background:{SEQ[5]}'></i>⊘ excluded: every key tried, and the search was strong enough to see English</span>"
+         "<span><i class=sw style='background:var(--open)'></i>? inconclusive: every key tried, but the section is too short to tell</span>"
+         f"<span><i class=sw style='background:{SEQ[1]}'></i>% partly covered (brute force in progress)</span>"
+         "<span><i class='sw dash'></i>planned: a task exists</span>"
+         f"<span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span></div>",
+         "<div class=scroll>", tried_matrix(st), "</div></section>",
+         # --- brute force
+         "<section id=brute><h2>Brute force, in shards anyone can take</h2><p class=muted>A large key space is split into shards. "
+         "Each shard is one record: run it, open a pull request, and CI replays every key in it before it counts. Shards are "
+         "named by the hash of the family and section, so two people never count the same work twice, and a sampled run never "
+         "counts as coverage. A shard pays for the whole family when its significance is judged, so splitting a search cannot "
+         "make a lead easier.</p>"]
+    H.append("<div class=camps>")
+    for t in camps:
+        cp = t["_campaign"]; pct = 100 * cp["covered"] / cp["size"]; nd = cp["shards"].count("done")
+        H.append(f"<div class=camp><div><b>{esc(t['title'].replace(' (distributed)', ''))}</b><div class='muted small'>family <code>{cp['fid']}</code> · "
+                 f"{cp['size']:,} keys · shards of {cp['shard_size']:,}</div></div>{shard_grid(cp)}"
+                 f"<div class=pct><b>{pct:.1f}%</b><span class='muted small'>{nd}/{len(cp['shards'])} shards</span>"
+                 + (f"<span class='badge t-lead'>! lead</span>" if cp["leads"] else "")
+                 + (f"<span class='muted small'>{len(cp['claimed'])} sampled, not counted</span>" if cp["claimed"] else "")
+                 + f"</div><button class=copy title='bin/olp shard {esc(t['id'])}' data-copy='bin/olp shard {esc(t['id'])}'>copy command</button></div>")
+    H.append(f"</div><div class=legend><span><i class=sw style='background:{SEQ[5]}'></i>shard verified</span><span><i class=sw style='background:{SEQ[1]}'></i>partly</span>"
+             f"<span><i class=sw style='background:var(--empty)'></i>open: take it</span><span><i class=sw style='background:{STATUS['warning']}'></i>! lead</span>"
+             "<span><code>bin/olp shard &lt;task&gt;</code> picks an open shard at random and prints the command that runs it</span></div>")
+    H.append("<p class=muted>Speed: about 0.5 µs per key per rune in plain Python, so one shard is about 25 s. Every 4-rune "
+             "Vigenère key on every unsolved section is about 200 shards; 5-rune keys would be about 6,000, which is a job for a "
+             "faster library op, not for pull requests one by one.</p></section>")
+    # --- verify
+    H += ["<section id=verify><h2>How we verify what nobody can read yet</h2><p class=muted>For the unsolved pages there is no "
+          "answer key. What can be checked exactly is narrower than “it says X”, and the site only ever states what was checked. "
+          "Each claim climbs this ladder:</p><ol class=ladder>"
+          f"<li><b>Reproduces</b> <span class=muted>exact</span><p>The recipe, applied to the pinned ciphertext, gives exactly the "
+          "output whose sha256 is in the record; a search's best key and its score come out the same; a statistic comes out the "
+          "same. Nothing is taken on trust.</p></li>"
+          f"<li><b>Significant</b> <span class=muted>statistical, paid for</span><p>The output is far more English-like than random "
+          "runes, after charging for every bit of the recipe (key runes, literal positions, the size of the search). A key as long "
+          "as the text pays as much as the text, so it proves nothing. Threshold: one in a million after the charge.</p></li>"
+          f"<li><b>Words in fixed slots</b> <span class=muted>second, independent test</span><p>The Liber Primus keeps its word marks "
+          "through encryption, so a solver cannot choose where words fall. A real decryption must put dictionary words into "
+          "those slots; text that only <i>looks</i> English (THETHETHE…) fails. All nine solved sections pass both tests.</p></li>"
+          f"<li><b>Read by a person</b> <span class=muted>review</span><p>A solution enters only by a reviewed pull request: someone "
+          "reads it. A lead (rungs 1–2) is published as a lead, never as a solution.</p></li></ol>"
+          "<div class=cols><div><h3>A dead end is a result, if it had power</h3><p>If the right key were in a search, its output "
+          "would be the plaintext, and the search would have reported a lead. So we test, without knowing the plaintext, whether "
+          "real English of that length would have cleared the bar: windows of the solved text (which the English model never "
+          "saw) are scored at the same cost. "
+          f"<b>Excluded</b> means at least {int(P.EXCLUDES * 100)}% of them would have; otherwise the dead end is <b>inconclusive</b> "
+          f"(section 10 has 9 runes: no search there can say anything). Now: {tiers.get('excluded', 0)} excluded, "
+          f"{tiers.get('inconclusive', 0)} inconclusive.</p></div>"
+          "<div><h3>Calibrated against chance</h3><p>The same searches run on seeded random text must never report a lead, and the "
+          "statistical model must match random text where that can be sampled; both are tests the checker runs before every "
+          "release. The assumption is stated, not hidden: a plaintext that is not English, or is encrypted twice, would not be "
+          "seen by these tests.</p></div></div>"
+          "<div class=browsercheck id=browsercheck><b>Checked in your browser</b> <span class=muted>(opens with the reader)</span></div>"
+          "<p class=muted>Verify everything yourself, offline after the first fetch: <code>git clone … && bin/olp fetch && bin/olp check</code>. "
+          "Every record's proof id is the sha256 of its claim.</p></section>"]
+    # --- tasks
+    H.append("<section id=tasks><h2>Tasks</h2><p class=muted>Formal goals anyone can point an agent at. Ideas from the Discord "
+             "become tasks by pull request. In the matrix, tasks are in dependency order, so every dependency sits above the "
+             "diagonal: a blue mark in row <i>i</i>, column <i>j</i> means task <i>j</i> builds on task <i>i</i>; the diagonal is "
+             "each task's state (✓ done, grey open).</p>")
+    done = {t["id"] for t in st["tasks"] if t["_done_by"]}
+    ready = [t for t in st["tasks"] if t["id"] not in done and all(d in done for d in t.get("depends_on", []))]
+    waiting = [t for t in st["tasks"] if t["id"] not in done and t not in ready]
+    H.append(f"<h3>Ready now ({len(ready)})</h3><p class='muted small'>Open tasks whose prerequisites are all done.</p><div class=cards>")
+    for t in ready:
+        extra = ""
+        if "_campaign" in t:
+            cp = t["_campaign"]; extra = f"<div class=bar small><span style='width:{100 * cp['covered'] / cp['size']:.3f}%'></span></div><span class='muted small'>{100 * cp['covered'] / cp['size']:.1f}% covered</span>"
+        H.append(f"<div class=card><div class=cardhead><span class='kind k-{esc(t['kind'])}'>{esc(t['kind'])}</span><code>{esc(t['id'])}</code></div>"
+                 f"<b>{esc(t['title'])}</b><p>{codify(t['statement'])}</p>{extra}"
+                 + f"<button class=copy data-copy='{esc(agent_prompt(t))}'>copy agent prompt</button></div>")
+    H.append(f"</div><details><summary>Waiting on other tasks ({len(waiting)})</summary><table><tr><th>task</th><th>what</th><th>waits for</th></tr>")
+    for t in waiting:
+        H.append(f"<tr><td><code>{esc(t['id'])}</code></td><td>{esc(t['title'])}</td><td>{esc(', '.join(d for d in t.get('depends_on', []) if d not in done))}</td></tr>")
+    H.append(f"</table></details><details><summary>Done ({len(done)})</summary><table><tr><th>task</th><th>what</th><th>done by</th></tr>")
     for t in st["tasks"]:
-        if not t["_done_by"]: H.append(f"<tr><td><code>{esc(t['id'])}</code></td><td>{esc(t['kind'])}</td><td>{esc(t['statement'])}</td><td>{esc(', '.join(t.get('depends_on', [])))}</td></tr>")
-    H.append("</table><h2>Contribute</h2><p>Point an agent at <code>AGENTS.md</code> in the repository, or follow it yourself. "
-             "Every record carries a proof id (sha256 of its claim); anyone can re-check it with <code>bin/olp check</code>.</p></body></html>")
+        if t["id"] in done: H.append(f"<tr><td><code>{esc(t['id'])}</code></td><td>{esc(t['title'])}</td><td>{esc(', '.join(t['_done_by'][:4]) + ('…' if len(t['_done_by']) > 4 else ''))}</td></tr>")
+    H.append("</table></details>")
+    H += ["<details><summary>Dependency matrix</summary><div class=scroll>", dep_matrix(st), "</div></details></section>"]
+    # --- records
+    H.append("<section id=records><h2>Records</h2><p class=muted>Every contribution, newest first. Each is one JSON file in "
+             "<code>records/</code>; the proof id is the sha256 of its claim. Records are never edited, only added.</p>"
+             "<div class=filters><select id=f-kind><option value=''>all kinds</option><option>solution</option><option>search</option>"
+             "<option>measurement</option></select><select id=f-tier><option value=''>all results</option><option value=solved>✓ solved</option>"
+             "<option value=lead>! lead</option><option value=excluded>⊘ excluded</option><option value=inconclusive>? inconclusive</option>"
+             "<option value=claimed>~ claimed</option><option value=fact>● fact</option></select><select id=f-seg><option value=''>all sections</option>"
+             + "".join(f"<option value={s['k']}>section {s['k']}</option>" for s in st["segs"]) +
+             "</select><input id=f-q placeholder='search id, author, method…'></div>"
+             "<div class='scroll tall'><table id=rtable><thead><tr><th>date</th><th>result</th><th>section</th><th>record</th><th>what</th><th>by</th><th>proof</th></tr></thead><tbody>")
+    for r in sorted(st["ok"], key=lambda r: (r.get("date", ""), r["id"]), reverse=True):
+        segs = [s["k"] for s in st["segs"] if r["_span"][0] < s["span"][1] and s["span"][0] < r["_span"][1]]
+        sl = f"{segs[0]}" if len(segs) == 1 else f"{segs[0]}–{segs[-1]}"
+        H.append(f"<tr data-kind={r['kind']} data-tier={r['_tier'][0]} data-segs='{' '.join(map(str, segs))}'><td>{esc(r.get('date', ''))}</td><td>{badge(r)}</td>"
+                 f"<td>{sl}</td><td><code>{esc(r['id'])}</code></td><td>{esc(summary(r))}"
+                 + (f"<div class=note>{esc(r['notes'])}</div>" if r.get("notes") else "")
+                 + f"</td><td>{esc(r.get('author', ''))}</td><td><code title='bin/olp check {esc(r['_file'])}'>{R.proof_id(r)[:12]}</code></td></tr>")
+    H.append("</tbody></table></div></section>")
+    # --- resources
+    H.append("<section id=resources><h2>Resources</h2><p class=muted>This project only keeps the verifiable record; the "
+             "community, the history and the ideas live here.</p><div class=res>")
+    for group, items in RESOURCES:
+        H.append(f"<div><h3>{esc(group)}</h3>")
+        for name, url, why in items:
+            H.append(f"<a class=link href='{esc(url)}' rel=noopener target=_blank><b>{esc(name)}</b><span>{esc(why)}</span></a>")
+        H.append("</div>")
+    H.append("</div></section>")
+    # --- contribute
+    H.append("<section id=contribute><h2>Contribute</h2><div class=steps>"
+             "<div><b>1 · Point an agent</b><p>Give your agent <code>AGENTS.md</code> and a task (copy a prompt above). It works "
+             "on your machine and your token budget.</p></div>"
+             "<div><b>2 · It writes a record</b><p>A solution, a search (a dead end counts), a shard of a brute force, or a "
+             "measurement, made with <code>bin/olp</code>. It must say VERIFIED locally.</p></div>"
+             "<div><b>3 · Open a pull request</b><p>CI re-checks it with the code already on main, so a pull request cannot vouch "
+             "for itself. A person merges; credit is the pull request's author. No leaderboard.</p></div>"
+             "<div><b>4 · Bring ideas</b><p>An idea the tools can't test yet goes in an issue (template “Task proposal”): new ops "
+             "and statistics are reviewed library changes.</p></div></div></section></main>"
+             "<footer class=wrap><p class=muted>open-liber-primus · plain Python standard library · this page is built by "
+             "<code>bin/olp site</code> from the records. The ciphertext is never copied here: the reader fetches it from its pinned "
+             "source. The page carries positions, records and the plaintext of the solved sections.</p></footer>"
+             f"<script id=olp-data type=application/json>{data}</script><script>{js}</script></body></html>")
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write("\n".join(H))
     json.dump({"segments": [{"segment": s["k"], "pages": s["pages"], "span": s["span"], "solved": bool(s["solved"]),
                              "records": [r["id"] for r in s["records"]]} for s in st["segs"]],
-               "tasks": [{k: v for k, v in t.items() if not k.startswith("_")} | {"done_by": t["_done_by"]} for t in st["tasks"]],
-               "records": [{"id": r["id"], "file": r["_file"], "proof": R.proof_id(r), "status": r["_res"]["status"]} for r in st["records"]]},
+               "tasks": [{k: v for k, v in t.items() if not k.startswith("_")} | {"done_by": t["_done_by"]}
+                         | ({"progress": {k: t["_campaign"][k] for k in ("size", "covered", "fid", "shards")}} if "_campaign" in t else {})
+                         for t in st["tasks"]],
+               "records": [{"id": r["id"], "file": r["_file"], "proof": R.proof_id(r), "status": r["_res"]["status"],
+                            "tier": r.get("_tier", ("rejected",))[0]} for r in st["records"]]},
               open(os.path.join(d, "data.json"), "w"), indent=1)

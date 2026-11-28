@@ -16,9 +16,38 @@ recipe bits, so a one-member family holding a long key is charged like that key.
 `log10 p_adjusted <= -6`. The nine known solutions score between 10^-29 and 10^-473; a key forced to make English out of
 300 unsolved runes scores 10^+271 (rejected).
 
-**Searches.** Members of a family are numbered, so any member can be rebuilt. A search is replayed in full up to 2e7
-rune-steps, otherwise on a sample seeded by the record's proof id (status SPOT-CHECKED). The claimed best must
-reproduce, no replayed member may beat it, and the outcome (`dead_end` / `lead`) must match its significance.
+**Second test: words in fixed slots.** The Liber Primus keeps its word marks through encryption, so whoever proposes
+a decryption cannot choose where words fall. A solution must also put dictionary words (`olp/data/english_words.json`)
+into those slots: the number of slots filled with a word is compared with what uniform random runes would give, an
+exact Poisson-binomial tail, with the same bit charge and threshold (`olp/words.py`). Text that only looks English
+to the trigram model (THETHETHE…) fails. A solution is VERIFIED only if it passes both tests; all nine seeds do
+(between 10^-33 and beyond 10^-300 on the words test).
+
+**Searches.** Members of a family are numbered, so any member can be rebuilt. A search is replayed in full up to 5e7
+rune-steps (about 25 s), otherwise on a sample seeded by the record's proof id (status SPOT-CHECKED). The claimed best
+must reproduce, no replayed member may beat it, and the outcome (`dead_end` / `lead`) must match its significance.
+A sampled search is a *claim*: the submitter knows the seed and could have run only the sampled members, so sampled
+searches never count as coverage. Big spaces are split into shards instead.
+
+**Brute force in shards.** A search record may cover only members `range: [lo, hi)` of a family. A shard is judged
+as if it were the whole family (it pays `log2` of the full family size), so slicing a search cannot make a lead
+easier. A task with `shard_size` defines the grid; `olp shard <task>` picks an open shard; coverage is the union of
+fully replayed shards, so overlapping work is not counted twice and two identical shards are the same claim (same
+proof id), which the pull-request guard rejects.
+
+**Power: when does a dead end exclude something?** If the true key were in a search, its output would be the
+plaintext and the search would report a lead whenever real plaintext of that length clears the bar. `olp/power.py`
+tests that without knowing the plaintext: windows of the solved sections' plaintext (which the trigram model never saw)
+are scored at the search's bit cost. Power >= 0.95: the dead end EXCLUDES the family on that region; otherwise it is
+INCONCLUSIVE (section 10, 9 runes, can never exclude anything). The assumption is explicit: plaintext that is not
+English-like (another language, a second layer of encryption) would not be detected.
+
+**Calibration.** The tests run search families on seeded random text and require zero leads, and compare the sampled
+null with the normal tail where it can be sampled (`tests/test_olp.py`, class `Unknown`).
+
+**Quick and full checks.** `olp check` replays everything. CI replays each added record in full when its pull request is
+checked (with the base commit's code); on `main` and for the site, `--quick` re-derives every best member, outcome,
+size and statistic without replaying every key, and a manual "full" run of the workflow replays all of it.
 
 **Measurements.** The statistic is recomputed exactly. A shuffle null, if claimed, is recomputed with a seed derived
 from the record, so the claimed p-value cannot steer its own check.
@@ -26,6 +55,7 @@ from the record, so the claimed p-value cannot steer its own check.
 **Proof id.** sha256 of the record's verifiable fields in canonical JSON. Anyone can recompute it and re-run
 `bin/olp check` locally; no server is involved.
 
-**Limits, stated plainly.** The English model can be fooled by text that is English-like but not a message; a person
-reads every solution before it is called one. The transcription itself may contain errors (e.g. "widsom" in segment 1);
+**Limits, stated plainly.** Both tests are English models; a person reads every solution before it is called one.
+A "lead" means "far from random under the English model", not "English": on an already-solved section a wrong shift of
+the right method can be a weak lead (10^-8.6, against 10^-471 for the right key). The transcription itself may contain errors (e.g. "widsom" in segment 1);
 a corrected transcription is a deliberate re-pin, recorded in `corpus/SOURCE.json`.

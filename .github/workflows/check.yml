@@ -7,6 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:          # manual run: replays every record in full
 permissions:
   contents: read
 jobs:
@@ -32,11 +33,14 @@ jobs:
         if: github.event_name == 'pull_request' && steps.guard.outputs.added != ''
         run: trusted/bin/olp check ${{ steps.guard.outputs.added }}
       - name: Library change - tests with the PR's own code (needs human review regardless)
-        if: github.event_name == 'push' || steps.guard.outputs.library == 'yes'
+        if: github.event_name != 'pull_request' || steps.guard.outputs.library == 'yes'
         run: pr/bin/olp fetch && python3 -I pr/tests/test_olp.py
-      - name: Verify every record and build the site
+      - name: Quick-check every record and build the site (each was replayed in full when its PR was checked)
         if: github.event_name == 'push'
-        run: pr/bin/olp check && pr/bin/olp site site
+        run: pr/bin/olp check --quick && pr/bin/olp site site
+      - name: Replay every record in full
+        if: github.event_name == 'workflow_dispatch'
+        run: pr/bin/olp check
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push'
         with: { path: site }

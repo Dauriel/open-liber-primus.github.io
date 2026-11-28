@@ -1,0 +1,31 @@
+{
+ "id": "bruteforce-seg08-vigenere4",
+ "title": "Every 4-rune Vigenere key, segment 8 (distributed)",
+ "kind": "search",
+ "region": {
+  "segment": 8
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 4
+    }
+   }
+  }
+ },
+ "shard_size": 43000,
+ "statement": "All 29^4 = 707,281 keys, split into shards of 43,000 that anyone can take with `bin/olp shard`. Done when every shard is a verified record (or one is a lead).",
+ "depends_on": [
+  "search-seg08-vigenere3"
+ ],
+ "proposed_by": "olp-baseline"
+}

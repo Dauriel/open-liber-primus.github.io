@@ -1,0 +1,126 @@
+// open-liber-primus page script: the page reader, record filters, copy buttons. No library, no build step.
+// The transcription is fetched from its pinned GitHub URL in the visitor's browser and shown only after its sha256
+// and the hash of its rune stream match the values the checker used (both are in the page data).
+(() => {
+  "use strict";
+  const D = JSON.parse(document.getElementById("olp-data").textContent);
+  const IDX = new Map(D.runes.map(([g], i) => [g, i]));
+  const LAT = D.runes.map(r => r[1].toUpperCase());
+  const DELIM = new Set(["-", ".", "&", "$", "§", "/", "%"]);
+  const WORD = new Set(D.words);
+  const PLAIN = new Map();
+  for (const p of D.plain) p.out.forEach((x, i) => PLAIN.set(p.a + i, x));
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  async function sha256hex(bytes) {
+    if (!(window.crypto && crypto.subtle)) return null;
+    const h = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  let corpus = null;
+  function load() {
+    if (!corpus) corpus = (async () => {
+      const res = await fetch(D.source.url);
+      if (!res.ok) throw new Error(`could not fetch the transcription (HTTP ${res.status})`);
+      const buf = await res.arrayBuffer();
+      const sha = await sha256hex(buf);
+      if (sha && sha !== D.source.sha256) throw new Error(`the fetched file is not the pinned one (sha256 ${sha.slice(0, 16)}…)`);
+      const text = new TextDecoder("utf-8").decode(buf);
+      const at = text.indexOf("ᚱ"), body = at >= 0 ? text.slice(at) : text;   // same rule as olp/corpus.py
+      const runes = [], extra = {};
+      for (const ch of body) {
+        if (IDX.has(ch)) runes.push(IDX.get(ch));
+        else if (!DELIM.has(ch) && !/\s/.test(ch)) extra[runes.length] = (extra[runes.length] || "") + ch;
+      }
+      const rh = await sha256hex(new TextEncoder().encode(runes.join(",")));
+      if (rh && rh !== D.source.rune_hash) throw new Error("the rune stream read here differs from the checker's");
+      const box = $("#browsercheck");
+      if (box) box.innerHTML = sha
+        ? `<b>✓ Checked in your browser</b> the transcription came from GitHub, its sha256 matches the pin, and its ${runes.length.toLocaleString()} runes hash to the same value the checker uses.`
+        : `<b>Fetched</b> (this browser cannot compute sha256 here, so the pin was not checked; open the page over https).`;
+      return { runes, extra, checked: !!sha };
+    })();
+    return corpus;
+  }
+
+  function wordsOf(a, b) {
+    const out = []; let s = a;
+    for (let p = a + 1; p < b; p++) if (WORD.has(p)) { out.push([s, p]); s = p; }
+    out.push([s, b]); return out;
+  }
+
+  async function showPage(i) {
+    const R = $("#reader"); if (!R || !D.pages[i]) return;
+    const [a, b] = D.pages[i], seg = D.page_seg[i];
+    R.replaceChildren(el("p", "muted", "Fetching and checking the pinned transcription…"));
+    let C;
+    try { C = await load(); } catch (e) { R.replaceChildren(el("p", "err", "Could not show runes: " + e.message)); return; }
+    const head = el("div", "rhead");
+    const prev = el("a", "pg", "‹"); prev.href = `#page-${Math.max(0, i - 1)}`;
+    const next = el("a", "pg", "›"); next.href = `#page-${Math.min(D.pages.length - 1, i + 1)}`;
+    const solved = PLAIN.has(a);
+    head.append(prev, el("b", null, `Page ${i}`), el("span", "muted", `section ${seg} · runes ${a.toLocaleString()}–${(b - 1).toLocaleString()} · ${b - a} runes`),
+      el("span", "badge " + (solved ? "t-solved" : "t-open"), solved ? "✓ solved" : "open"), next);
+    const text = el("div", "runes");
+    const lines = [a, ...D.lines.filter(p => p > a && p < b), b];
+    for (let k = 0; k + 1 < lines.length; k++) {
+      const line = el("div", "line");
+      for (const [s, e] of wordsOf(lines[k], lines[k + 1])) {
+        const w = el("span", "w");
+        const r = el("span", "r"), l = el("span", "l"), pl = el("span", "p");
+        let ex = "";
+        for (let p = s; p < e; p++) {
+          const x = C.runes[p]; const g = el("span", null, D.runes[x][0]); g.title = `${LAT[x]} · position ${p}`; r.append(g);
+          if (C.extra[p]) ex += C.extra[p];
+          l.append(LAT[x]);
+          if (PLAIN.has(p)) pl.append(LAT[PLAIN.get(p)]);
+        }
+        if (ex) w.append(el("span", "x", ex));
+        w.append(r, l); if (solved) w.append(pl);
+        line.append(w);
+      }
+      text.append(line);
+    }
+    const key = el("p", "muted small", solved
+      ? "Top: runes. Middle: their Latin reading. Bottom: the plaintext of the verified solution. Hover a rune for its position."
+      : "Top: runes. Bottom: their Latin reading, still encrypted. Hover a rune for its position.");
+    const recs = D.records.filter(r => r.span[0] < b && a < r.span[1]);
+    const list = el("div", "rlist");
+    list.append(el("h3", null, recs.length ? `Tried on this page (${recs.length})` : "Nothing tried on this page yet"));
+    for (const r of recs.sort((x, y) => (y.date || "").localeCompare(x.date || ""))) {
+      const it = el("div", "ritem");
+      it.append(el("span", "badge t-" + r.tier, `${r.mark} ${r.label}`), el("code", null, r.id), el("div", null, r.summary));
+      const meta = el("div", "muted small", `${r.author || ""} · ${r.date || ""} · proof ${r.proof} · verify: bin/olp check ${r.file}`);
+      it.append(meta); if (r.notes) it.append(el("div", "note", r.notes)); list.append(it);
+    }
+    R.replaceChildren(head, text, key, list);
+  }
+
+  function route() {
+    const m = location.hash.match(/^#page-(\d+)$/);
+    if (m) { showPage(+m[1]); const r = $("#reader"); if (r && r.getBoundingClientRect().top < 0) r.scrollIntoView({ behavior: "smooth" }); }
+  }
+  window.addEventListener("hashchange", route); route();
+
+  // records table filters
+  const fk = $("#f-kind"), ft = $("#f-tier"), fs = $("#f-seg"), fq = $("#f-q");
+  function filter() {
+    const q = (fq.value || "").toLowerCase();
+    for (const tr of document.querySelectorAll("#rtable tbody tr")) {
+      const ok = (!fk.value || tr.dataset.kind === fk.value) && (!ft.value || tr.dataset.tier === ft.value)
+        && (!fs.value || tr.dataset.segs.split(" ").includes(fs.value)) && (!q || tr.textContent.toLowerCase().includes(q));
+      tr.hidden = !ok;
+    }
+  }
+  for (const c of [fk, ft, fs, fq]) if (c) c.addEventListener("input", filter);
+
+  // copy buttons
+  document.addEventListener("click", e => {
+    const b = e.target.closest("button.copy"); if (!b) return;
+    const done = () => { const t = b.textContent; b.textContent = "copied ✓"; setTimeout(() => (b.textContent = t), 1400); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, () => prompt("Copy:", b.dataset.copy));
+    else prompt("Copy:", b.dataset.copy);
+  });
+})();

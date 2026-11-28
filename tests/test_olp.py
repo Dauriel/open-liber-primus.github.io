@@ -2,7 +2,8 @@
 Known solutions must verify and match the pinned known plaintext; every way of cheating must be rejected."""
 import copy, json, os, re, sys, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
-from olp import corpus, records as R, transforms as T, family as F, tasks as TK, score as S
+import random
+from olp import corpus, records as R, transforms as T, family as F, tasks as TK, score as S, words as W, power as P
 from olp.fetch import pinned
 from olp.runes import from_latin, to_latin
 
@@ -78,12 +79,74 @@ class MustFail(unittest.TestCase):
         lie = copy.deepcopy(r); lie["value"] += 1; self.rejected(lie)
         lie = copy.deepcopy(r); lie["null"]["p_value"] = 0.5; self.rejected(lie)
 
+class Shards(unittest.TestCase):
+    """Brute force in shards: a shard pays for the whole family, sampled searches are never coverage."""
+    FAM = {"steps": [{"op": "atbash"}, {"op": "shift", "k": {"var": "k"}, "mode": "add"}], "vars": {"k": {"range": [0, 28]}}}
+    def shard_rec(self, lo, hi, seg=3):
+        a, b = C.span({"segment": seg}); sc = {i: S.score(T.apply(F.member(self.FAM, i), C.runes[a:b], [])) for i in range(lo, hi)}
+        i = max(sc, key=sc.get)
+        return {"id": "x", "kind": "search", "region": {"segment": seg}, "author": "x", "family": self.FAM, "size": 29,
+                "range": [lo, hi], "best": {"index": i, "score": round(sc[i], 6)}, "outcome": "dead_end"}
+    def test_proof_ids_of_existing_records_unchanged(self):
+        self.assertEqual(R.proof_id(rec("records/solutions/seg16-totient-primes.json")), "ba2a89f98e9cbaddb430904b5bbda2040ec1d225bf912da08c78a06f97c2713c")
+        self.assertEqual(R.proof_id(rec("records/searches/seg07-shift-family.json")), "5c36068c2e2f5186d60aa2ea25f49ec9466724a54134e2e279f26c7babb306ad")
+        r = self.shard_rec(0, 10); w = dict(r); del w["range"]; self.assertNotEqual(R.proof_id(r), R.proof_id(w))
+    def test_shard_containing_the_key_is_a_lead_and_others_are_dead_ends(self):
+        hit = self.shard_rec(0, 10)      # segment 3 is atbash + shift 3: member 3 lies in [0, 10)
+        self.assertEqual(R.check(hit)["status"], "rejected"); hit["outcome"] = "lead"; self.assertEqual(R.check(hit)["status"], "verified")
+        miss = self.shard_rec(10, 29, seg=7); self.assertEqual(R.check(miss)["status"], "verified")   # unsolved: dead end
+    def test_shard_pays_for_the_whole_family(self):
+        r = self.shard_rec(10, 29, seg=7); res = R.check(r)
+        self.assertAlmostEqual(res["evidence"]["bits"], round(R.search_bits(self.FAM, r["best"]["index"], 729), 2), places=2)
+        from olp.bits import recipe_bits; import math
+        shard_only = math.log2(19) + recipe_bits(F.member(self.FAM, r["best"]["index"]), 729)
+        self.assertGreater(res["evidence"]["bits"], shard_only + 0.5)       # log2 29 (family), not log2 19 (shard)
+    def test_bad_ranges_and_best_outside(self):
+        r = self.shard_rec(10, 29, seg=7); r["range"] = [10, 30]; self.assertEqual(R.check(r)["status"], "rejected")
+        r = self.shard_rec(10, 29, seg=7); r["range"] = [12, 29]; r["best"]["index"] = 11; self.assertEqual(R.check(r)["status"], "rejected")
+    def test_coverage_is_a_union_and_ignores_sampled(self):
+        t = {"id": "t", "kind": "search", "region": {"segment": 7}, "family": self.FAM, "shard_size": 10}
+        a, b = self.shard_rec(0, 10, 7), self.shard_rec(5, 20, 7)
+        ok = {"status": "verified"}; cv = TK.coverage(t, [(a, ok), (b, ok), (b, ok)])
+        self.assertEqual((cv["covered"], cv["intervals"]), (20, [[0, 20]]))
+        cv = TK.coverage(t, [(a, ok), (self.shard_rec(20, 29, 7), {"status": "spot-checked"})])
+        self.assertEqual(cv["covered"], 10); self.assertEqual(TK.done_by(t, [(a, ok)]), [])
+        self.assertEqual(len(TK.shards(t, 29)), 3)
+    def rejected(self, r): self.assertEqual(R.check(r)["status"], "rejected")
+
+class Unknown(unittest.TestCase):
+    """What makes a claim about the unsolved pages mean something."""
+    def test_words_test_passes_every_seed_and_rejects_trigram_bait(self):
+        for f in P.CONTROLS:
+            self.assertTrue(R.check(rec(f"records/solutions/{f}.json"))["words"]["significant"], f)
+        a, b = C.span({"segment": 9}); n = 300
+        bait = (from_latin("thethe") * 60)[:n]                        # trigram-friendly, not words in the slots
+        self.assertFalse(W.evidence(bait, a, a + n, C, 0)["significant"])
+    def test_power_of_dead_ends(self):
+        self.assertEqual(R.check(rec("records/searches/seg10-shift-family.json"))["power"], 0.0)      # 9 runes: says nothing
+        self.assertFalse(R.check(rec("records/searches/seg10-shift-family.json"))["excludes"])
+        self.assertTrue(R.check(rec("records/searches/seg09-vigenere-len2.json"))["excludes"])
+    def test_no_false_leads_on_random_text(self):
+        """Families run on seeded random regions must never report a lead (the tail model is not over-confident)."""
+        fam = {"steps": [{"op": "vigenere", "key": {"var": "key"}}], "vars": {"key": {"tuples": {"length": 2}}}}
+        rng = random.Random("olp-calibration"); M = S.model(); leads = 0
+        for trial in range(6):
+            r = [rng.randrange(29) for _ in range(300)]
+            best = max(range(F.size(fam)), key=lambda i: S.score(T.apply(F.member(fam, i), r, [])))
+            leads += S.evidence(T.apply(F.member(fam, best), r, []), R.search_bits(fam, best, 300))["significant"]
+        self.assertEqual(leads, 0)
+    def test_null_tail_matches_the_normal_where_it_can_be_sampled(self):
+        rng = random.Random("olp-tail"); n = 200; mu, sd = S.null(n)
+        z = [(S.score([rng.randrange(29) for _ in range(n)]) - mu) / sd for _ in range(3000)]
+        self.assertLessEqual(sum(x >= 3 for x in z), 15)        # normal tail: 0.00135 x 3000 = 4 expected
+
 class Tasks(unittest.TestCase):
     def test_tasks_are_a_dag_with_known_kinds(self):
         ts = TK.order(TK.load())
         pos = {t["id"]: i for i, t in enumerate(ts)}
         for t in ts:
             self.assertIn(t["kind"], ("solve", "search", "measure"))
+            if t["kind"] == "search": self.assertGreater(F.size(t["family"]), 0)
             for d in t.get("depends_on", []): self.assertLess(pos[d], pos[t["id"]])
 
 if __name__ == "__main__":

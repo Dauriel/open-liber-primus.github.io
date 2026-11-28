@@ -3,23 +3,30 @@
 Common fields: id (= file name without .json), kind, region, author (GitHub handle), agent, model, date,
 optional task (a task id), optional notes (free text: shown, never verified).
 kind "solution":    recipe (list of steps), output_sha256 (of the output runes, see output_hash).
-                    VERIFIED when the output reproduces and is significant after paying the recipe's bits.
-kind "search":      family, size, best {index, score}, outcome "dead_end" | "lead".
-                    Replayed in full when size x region length <= FULL_BUDGET, otherwise a seeded sample
-                    (SPOT-CHECKED). The best member must reproduce its score, no replayed member may beat it,
-                    and outcome must match: "lead" iff the best is significant after paying log2(size) bits.
+                    VERIFIED when the output reproduces and passes BOTH tests after paying the recipe's bits:
+                    the trigram test (olp/score.py) and the dictionary-word test at the word marks (olp/words.py).
+kind "search":      family, size, best {index, score}, outcome "dead_end" | "lead", optional range [lo, hi)
+                    (a SHARD: only members lo..hi-1; brute force is split into shards that anyone can take).
+                    Replayed in full when (members x region length) <= FULL_BUDGET, otherwise a sample seeded by the
+                    proof id (SPOT-CHECKED: the submitter knows that seed, so a sampled search is a claim, never
+                    counted as coverage). The best member must reproduce its score, no replayed member may beat
+                    it, and outcome must match: "lead" iff the best is significant after paying log2(size) bits,
+                    where size is the WHOLE family, also for a shard (slicing a search must not lower the charge).
+                    The result carries `power` (olp/power.py): whether a dead end excludes the family or is
+                    inconclusive.
 kind "measurement": statistic, params, value, optional null {"shuffles": K, "tail": "high"|"low", "p_value": p}
                     (p = share of seeded shuffles of the region at least as extreme, add-one smoothed).
 The proof id of a record is the sha256 of its verifiable fields in canonical JSON; anyone can recompute it."""
 import hashlib, json, math, os, random
-from . import corpus, transforms, score as S, bits as B, family as F, stats as ST
+from . import corpus, transforms, score as S, bits as B, family as F, stats as ST, words as W, power as P
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FULL_BUDGET = 20_000_000          # rune-steps a verifier replays in full
+FULL_BUDGET = 50_000_000          # rune-steps a verifier replays in full (about 25 s of stdlib Python)
 SPOT_BUDGET = 2_000_000           # rune-steps for a seeded spot check
 KINDS = {"solution": ("recipe", "output_sha256"), "search": ("family", "size", "best", "outcome"),
          "measurement": ("statistic", "params", "value")}
 COMMON = {"id", "kind", "region", "author", "agent", "model", "date", "task", "notes", "null"}
+OPTIONAL = {"search": {"range"}}
 
 def canon(x): return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 def output_hash(runes): return hashlib.sha256(",".join(map(str, runes)).encode()).hexdigest()
@@ -27,6 +34,7 @@ def output_hash(runes): return hashlib.sha256(",".join(map(str, runes)).encode()
 def proof_id(rec):
     keep = {k: rec[k] for k in ("kind", "region") + KINDS.get(rec.get("kind"), ()) if k in rec}
     if rec.get("kind") == "measurement" and "null" in rec: keep["null"] = rec["null"]
+    if rec.get("kind") == "search" and "range" in rec: keep["range"] = rec["range"]   # absent: ids of whole searches unchanged
     return hashlib.sha256(canon(keep).encode()).hexdigest()
 
 def _region(rec):
@@ -36,40 +44,56 @@ def _run(steps, c, a, b): return transforms.apply(steps, c.runes[a:b], list(rang
 
 def _fail(reason, **kw): return {"status": "rejected", "reason": reason, **kw}
 
-def check(rec):
+def shard(rec):
+    """(lo, hi) of the members a search covers: its range, or the whole family."""
+    lo, hi = rec.get("range", [0, rec["size"]]); return int(lo), int(hi)
+
+def check(rec, replay=True):
+    """replay=False skips re-running every member of a search (the best, the outcome and the size are still
+    re-derived). CI replays each record in full when its pull request is checked; the site build uses quick checks."""
     rec = {k: v for k, v in rec.items() if not k.startswith("_")}
     try:
         kind = rec.get("kind")
         if kind not in KINDS: return _fail(f"unknown kind {kind!r}")
         missing = [k for k in ("id", "region", "author") + KINDS[kind] if k not in rec]
         if missing: return _fail(f"missing fields {missing}")
-        extra = set(rec) - COMMON - set(KINDS[kind])
+        extra = set(rec) - COMMON - set(KINDS[kind]) - OPTIONAL.get(kind, set())
         if extra: return _fail(f"unknown fields {sorted(extra)}")
         c, a, b = _region(rec); n = b - a
         if kind == "solution":
             out = _run(rec["recipe"], c, a, b)
             if output_hash(out) != rec["output_sha256"]: return _fail("output does not reproduce (sha256 differs)")
-            ev = S.evidence(out, B.recipe_bits(rec["recipe"], n))
+            bits = B.recipe_bits(rec["recipe"], n)
+            ev = S.evidence(out, bits)
             if not ev["significant"]: return _fail("output reproduces but is not significant after paying for the recipe", evidence=ev)
-            return {"status": "verified", "evidence": ev}
+            wv = W.evidence(out, a, b, c, bits, W.reverses(rec["recipe"]))
+            if not wv["significant"]: return _fail("output passes the trigram test but not the dictionary-word test", evidence=ev, words=wv)
+            return {"status": "verified", "evidence": ev, "words": wv}
         if kind == "search":
             fam = rec["family"]; size = F.size(fam)
             if size != rec["size"]: return _fail(f"size is {size}, record says {rec['size']}")
+            lo, hi = shard(rec)
+            if "range" in rec and not (isinstance(rec["range"], list) and len(rec["range"]) == 2 and 0 <= lo < hi <= size):
+                return _fail(f"range must be [lo, hi) with 0 <= lo < hi <= {size}")
             bi, bs = int(rec["best"]["index"]), float(rec["best"]["score"])
+            if not lo <= bi < hi: return _fail(f"best member {bi} is outside the range {lo}..{hi - 1}")
             got = S.score(_run(F.member(fam, bi), c, a, b))
             if abs(got - bs) > 1e-6: return _fail(f"best member {bi} scores {got:.6f}, record says {bs}")
-            full = size * n <= FULL_BUDGET
-            if full: idx = range(size)
+            full = (hi - lo) * n <= FULL_BUDGET
+            if not replay: idx = []
+            elif full: idx = range(lo, hi)
             else:
                 k = max(50, SPOT_BUDGET // max(n, 1)); rng = random.Random(proof_id(rec))
-                idx = sorted(set(rng.randrange(size) for _ in range(k)))
+                idx = sorted(set(lo + rng.randrange(hi - lo) for _ in range(k)))
             for i in idx:
                 s = S.score(_run(F.member(fam, i), c, a, b))
                 if s > bs + 1e-6: return _fail(f"member {i} scores {s:.6f}, above the claimed best {bs}")
             ev = S.evidence(_run(F.member(fam, bi), c, a, b), search_bits(fam, bi, n))
             want = "lead" if ev["significant"] else "dead_end"
             if rec["outcome"] != want: return _fail(f"outcome should be {want!r}", evidence=ev)
-            return {"status": "verified" if full else "spot-checked", "replayed": len(idx), "size": size, "evidence": ev}
+            pw = P.power(n, ev["bits"])
+            return {"status": "verified" if full else "spot-checked", "replayed": len(idx), "size": size, "evidence": ev,
+                    "power": pw, "excludes": rec["outcome"] == "dead_end" and full and pw >= P.EXCLUDES}
         if kind == "measurement":
             name = rec["statistic"]
             if name not in ST.STATS: return _fail(f"unknown statistic {name!r}")

@@ -26,5 +26,6 @@
  "depends_on": [
   "measure-seg15-lags"
  ],
- "proposed_by": "olp-baseline"
+ "proposed_by": "olp-baseline",
+ "shard_size": 15000
 }

@@ -1,0 +1,36 @@
+{
+ "id": "search-seg09-vigenere3",
+ "kind": "search",
+ "region": {
+  "segment": 9
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 3
+    }
+   }
+  }
+ },
+ "size": 24389,
+ "best": {
+  "index": 22894,
+  "score": -6.322284
+ },
+ "outcome": "dead_end",
+ "task": "search-seg09-vigenere3",
+ "author": "olp-baseline",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28",
+ "notes": "Every 3-rune Vigenere key on segment 9 (29^3 = 24,389), replayed in full. Next: the distributed 4-rune brute force."
+}

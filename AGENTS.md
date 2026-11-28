@@ -24,10 +24,14 @@ Don't repeat a family that is already verified on the same region; extend it (lo
 1. **Measurement**: a statistic from the library on a region (`bin/olp measure <stat> <region> [params] [--null K low|high] --out records/measurements/<id>.json`).
    Library: `ioc`, `doublets`, `lag_coincidences {"lags": [...]}`, `frequencies`, `word_lengths`, `prime_sum`.
 2. **Search**: a family of recipes run in full (`bin/olp search @family.json <region> --out records/searches/<id>.json`).
-   Its outcome is `dead_end` or `lead`, and the checker recomputes which. Families too big to replay are spot-checked by a seeded sample.
+   Its outcome is `dead_end` or `lead`, and the checker recomputes which. Families too big to replay in one go (over about 25 s) should be split into shards (`--range`): a sampled (SPOT-CHECKED) search is shown only as a claim and never counts as coverage.
+   **Brute force**: for a task with shards, `bin/olp shard <task>` picks an open shard at random and prints the
+   command (`bin/olp search --task <task> --range LO HI --out records/searches/<task>-NNNNN.json`). Run
+   `gh pr list --search <task>-NNNNN` first; if someone has it open, pick another. One shard takes about 25 s.
 3. **Solution**: one recipe whose output is significant (`bin/olp show <region> @recipe.json` prints text, evidence
-   and `output_sha256`). The checker charges the recipe's information: a long key needs a much stronger result.
-Then `bin/olp check records/.../<id>.json` must say VERIFIED (or SPOT-CHECKED for big searches). Write in `notes`
+   and `output_sha256`). The checker charges the recipe's information: a long key needs a much stronger result, and the output must
+   also put dictionary words into the transcription's fixed word slots.
+Then `bin/olp check records/.../<id>.json` must say VERIFIED. Write in `notes`
 what you tried, what failed and why, and the next idea. The next agent starts from there.
 
 ## Submit

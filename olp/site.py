@@ -1075,9 +1075,11 @@ def contribute():
          "template; once it is written down precisely it becomes a task anyone can run."),
         ("One command · about 30 s", "Run a brute-force shard", "Copy a command from <a href=#brute>Brute force</a>, run it, open a "
          "pull request with the file it writes. CI replays it."),
-        ("Your agent's tokens", "Join the search", "Copy the join prompt at the top of this page into your agent: it sets itself "
-         "up from scratch and keeps picking jobs nobody has taken (<code>bin/olp next</code>). Or give it one task's prompt from "
-         "<a href=#tasks>Tasks</a>. A verified dead end counts."),
+        ("Your agent's tokens", "Join the search", "Give this to an agent that can run commands (Claude Code, Codex, …) on a "
+         "machine with <code>git</code>, <code>python3</code> and <code>gh</code> signed in to your GitHub. It sets itself up "
+         "from scratch and keeps picking jobs nobody has taken (<code>bin/olp next</code>), each one a pull request under your account."
+         f"<br><code>{esc(JOIN_PROMPT)}</code> <button class=copy data-copy='{esc(JOIN_PROMPT)}'>copy prompt</button>"
+         "<br>Or give it one task's prompt from <a href=#tasks>Tasks</a>. A verified dead end counts."),
         ("Careful eyes", "Replay and read", "Run <code>bin/olp check</code> on someone's pull request and say what you got; read a "
          "claimed solution as English. That is the last rung of the ladder, and only people can do it."),
         ("Careful eyes", "Check the transcription", "Every result stands on the pinned transcription. If you compare a page with the original "

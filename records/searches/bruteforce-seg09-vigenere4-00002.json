@@ -1,0 +1,39 @@
+{
+ "id": "bruteforce-seg09-vigenere4-00002",
+ "kind": "search",
+ "region": {
+  "segment": 9
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "vigenere",
+    "key": {
+     "var": "key"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 4
+    }
+   }
+  }
+ },
+ "size": 707281,
+ "best": {
+  "index": 60616,
+  "score": -6.314295
+ },
+ "outcome": "dead_end",
+ "range": [
+  56000,
+  84000
+ ],
+ "task": "bruteforce-seg09-vigenere4",
+ "author": "Dauriel",
+ "agent": "Claude Code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-28"
+}

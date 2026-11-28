@@ -1,0 +1,15 @@
+The records (records/) and tasks (tasks/) of open-liber-primus are licensed under the
+Creative Commons Attribution 4.0 International License (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Attribution: "open-liber-primus contributors", with a link to
+https://github.com/open-liber-primus/open-liber-primus.github.io ; each record names its own author.
+
+The code (everything else) is under the MIT License (LICENSE).
+
+Not covered by either license, and not stored in this repository: the Liber Primus itself and its transcription
+(fetched from its pinned source and checked by sha256), and the Project Gutenberg texts the English model is built
+from (public domain; only derived word and trigram counts are stored in olp/data/).
+
+Contributions: by opening a pull request you agree that your contribution is licensed under the same terms
+(code: MIT; records and tasks: CC BY 4.0).

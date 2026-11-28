@@ -1,30 +1,41 @@
-"""Merge routine record pull requests without a person; send everything else to a person.
-Usage: python3 -I tools/automerge.py [--merge] [PR numbers...]     (no numbers: every open pull request)
-Without --merge it only reports what it would do. Run it from a checkout of main: it uses main's code, tasks and
-records, and reads the pull request's files as data (git show); nothing from the pull request is ever run.
+"""Verify routine record pull requests with main's code; label them, or merge them; send everything else to a person.
+Usage: python3 -I tools/automerge.py [--mode report|label|merge] [PR numbers...]   (no numbers: every open pull request)
+  report  (default) print what it would do, change nothing
+  label   add `verified-routine` and a comment with the exact one-line merge command; a person merges
+  merge   merge it (squash, pinned to the checked head commit)
+Run it from a checkout of main: it uses main's code, tasks and records, and reads the pull request's files as data
+(git show); nothing from the pull request is ever run.
 
-A pull request is merged only when ALL of these hold:
+A pull request qualifies only when ALL of these hold:
   - it is open, not a draft, and labelled neither `needs-person` nor `hold`;
   - every changed path is an ADDED regular file records/searches/<id>.json or records/measurements/<id>.json
-    (at most MAX_FILES of them); nothing else is touched;
+    (at most MAX_FILES of them, each at most 64 KB); nothing else is touched;
   - each record: id = file name, author = the pull request's author, a proof id seen nowhere on main or in the
     same pull request, a `task` that exists on main and that the record matches (a measurement: the task's
     statistic, params and null; a search: the task's family and region, whole or exactly one shard of its grid);
-  - a full replay with main's code says VERIFIED (not SPOT-CHECKED), and no search is a lead.
-It is merged with --match-head-commit, so a commit pushed after the check cannot ride along.
-Otherwise it gets the label `needs-person` and one comment saying why. Solutions, leads, new tasks, library and
-tool changes always go to a person."""
+  - a full replay with main's code says VERIFIED (not SPOT-CHECKED), and no search is a lead;
+  - (merge mode) its author has had fewer than MAX_PER_DAY pull requests merged in the last 24 hours.
+Because a record must match a task written by a maintainer, a pull request controls almost nothing the checker
+runs: the family, region, statistic and shard come from main; only the claimed best, score and outcome come from
+the pull request, and those are recomputed. Otherwise: label `needs-person` and one comment saying why.
+Solutions, leads, new tasks, library, tool and workflow changes always go to a person."""
 import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 from olp import records as R, tasks as TK, family as F
 
 MAX_FILES = 20
+MAX_PER_DAY = 40            # merges per author per 24 h before a person is asked (a flood of valid work is still fine)
+MARK = "<!-- olp-verified "
 PATH = re.compile(r"records/(searches|measurements)/([A-Za-z0-9][A-Za-z0-9._-]*)\.json")
 
 def sh(*a, check=True):
     return subprocess.run(a, capture_output=True, text=True, check=check, cwd=ROOT).stdout
 
 def gh_json(*a): return json.loads(sh("gh", *a))
+
+def clean(x):
+    """Pull request text (paths) shown back in a comment: no markdown, mentions or links can survive."""
+    return re.sub(r"[^A-Za-z0-9._/-]", "?", str(x))[:120]
 
 def matches(task, rec):
     if task["kind"] == "measure": return TK.satisfies(task, rec, "verified")
@@ -48,7 +59,7 @@ def judge(pr, tasks, existing):
         new_mode, status = meta[1], meta[4]
         m = PATH.fullmatch(path)
         if status != "A" or new_mode != "100644" or not m:
-            reasons.append(f"changes `{path[:120]}` ({status}): only new record files under records/searches or records/measurements are merged automatically")
+            reasons.append(f"changes `{clean(path)}` ({clean(status)}): only new record files under records/searches or records/measurements are merged automatically")
         else: entries.append((path, m.group(2)))
     if not entries and not reasons: reasons.append("adds no records")
     if len(entries) > MAX_FILES: reasons.append(f"{len(entries)} records; at most {MAX_FILES} per pull request are merged automatically")
@@ -73,39 +84,60 @@ def record_reasons(rec, stem, author, seen, by_id):
     if t is None: return reasons + [f"`{stem}`: names no task on main (free-form records are welcome; a person merges them)"]
     if not matches(t, rec): return reasons + [f"`{stem}`: does not match task `{t['id']}` (region, family/statistic, or shard grid)"]
     res = R.check(rec, replay=True)
-    if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {res.get('reason', '')}".strip()]
+    if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {re.sub(r"[^A-Za-z0-9 .,:;=_/+-]", "?", str(res.get('reason', '')))[:200]}".strip()]
     if rec.get("kind") == "search" and rec.get("outcome") == "lead": reasons.append(f"`{stem}` is a LEAD: a person should look at it")
     return reasons
 
+def merged_today(repo, login):
+    import datetime
+    since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    q = f"repo:{repo} is:pr is:merged author:{login} merged:>={since}"
+    return gh_json("api", "-X", "GET", "search/issues", "-f", f"q={q}")["total_count"]
+
+def verified_shas(repo, n):
+    return {c["body"].split(MARK, 1)[1][:40] for c in gh_json("api", f"repos/{repo}/issues/{n}/comments?per_page=100")
+            if c["body"].startswith(MARK)}
+
 def main(argv):
-    merge = "--merge" in argv; nums = {int(x) for x in argv if x.isdigit()}
+    mode = argv[argv.index("--mode") + 1] if "--mode" in argv else "report"
+    if mode not in ("report", "label", "merge"): print("mode must be report, label or merge"); return 2
+    nums = {int(x) for x in argv if x.isdigit()}
     tasks = TK.load(); existing = {R.proof_id(r) for r in R.load_all()}
     repo = os.environ.get("GITHUB_REPOSITORY") or gh_json("repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
     prs = gh_json("api", f"repos/{repo}/pulls?state=open&per_page=100")
     merged = 0
     for pr in prs:
-        n = pr["number"]; labels = {l["name"] for l in pr["labels"]}
+        n, sha = pr["number"], pr["head"]["sha"]; labels = {l["name"] for l in pr["labels"]}
         if (nums and n not in nums) or pr.get("draft") or labels & {"needs-person", "hold"}: continue
+        if mode == "label" and "verified-routine" in labels and sha in verified_shas(repo, n): continue   # this exact commit is done
         try: ok, reasons, retry = judge(pr, tasks, existing)
         except (subprocess.CalledProcessError, OSError) as e:      # one bad pull request must not stop the sweep
-            print(f"#{n}: skipped (could not read it: {getattr(e, 'stderr', '') or e})".strip()); continue
+            print(f"#{n}: skipped (could not read it)"); continue
+        if ok and mode == "merge" and merged_today(repo, pr["user"]["login"]) >= MAX_PER_DAY:
+            ok, reasons = False, [f"its author already had {MAX_PER_DAY} pull requests merged automatically in 24 hours"]
         if ok:
-            print(f"#{n}: MERGE")
-            if merge:
-                sh("gh", "pr", "merge", str(n), "--squash", "--match-head-commit", pr["head"]["sha"])
+            print(f"#{n}: QUALIFIES")
+            if mode == "label":
+                sh("gh", "pr", "edit", str(n), "--add-label", "verified-routine")
+                sh("gh", "pr", "comment", str(n), "--body", f"{MARK}{sha} -->\nChecked with main's code at commit `{sha[:12]}`: "
+                   "only new records, each doing a task's job, all VERIFIED by a full replay, no lead. A maintainer can merge with\n\n"
+                   f"    gh pr merge {n} --squash --match-head-commit {sha}\n\n(the command refuses if anything was pushed after this check)")
+            elif mode == "merge":
+                sh("gh", "pr", "merge", str(n), "--squash", "--match-head-commit", sha)
                 merged += 1      # bring the merged records into this checkout, so a later PR repeating them is caught
                 sh("git", "fetch", "-q", "origin", "main"); sh("git", "merge", "-q", "--ff-only", "origin/main")
                 existing = {R.proof_id(r) for r in R.load_all()}
-        elif retry: print(f"#{n}: skipped ({reasons[0]})")
+        elif retry: print(f"#{n}: skipped (the branch moved during the check)")
         else:
             print(f"#{n}: NEEDS A PERSON\n  " + "\n  ".join(reasons))
-            if merge:
-                body = ("Not merged automatically; a maintainer will look. Why:\n" + "\n".join(f"- {r}" for r in reasons[:15])
-                        + "\n\n(tools/automerge.py; checked with main's code. Fix and push to have it checked again after a "
-                        "maintainer removes the `needs-person` label, or just wait for review.)")
+            if mode != "report":
+                body = ("Not routine, so a maintainer will look. Why:\n" + "\n".join(f"- {r}" for r in reasons[:15])
+                        + "\n\n(tools/automerge.py, checked with main's code. After a fix, a maintainer removes `needs-person` and "
+                        "the next sweep looks again.)")
+                if "verified-routine" in labels: sh("gh", "pr", "edit", str(n), "--remove-label", "verified-routine")
                 sh("gh", "pr", "edit", str(n), "--add-label", "needs-person")
                 sh("gh", "pr", "comment", str(n), "--body", body)
-    if merged and merge and os.environ.get("GITHUB_ACTIONS"):
+    if merged and os.environ.get("GITHUB_ACTIONS"):
         sh("gh", "workflow", "run", "check.yml", "--ref", "main", "-f", "full=false")   # merges by the Actions token start no push run
     print(f"{merged} merged")
     return 0

@@ -180,6 +180,8 @@ class AutoMerge(unittest.TestCase):
         self.assertTrue(am.PATH.fullmatch("records/searches/a-b.json"))
         for bad in ("records/solutions/a.json", "records/searches/../x.json", "tasks/x.json", "records/searches/.x.json"):
             self.assertFalse(am.PATH.fullmatch(bad), bad)
+        for evil in ("@everyone [x](http://e.vil)", "a`b<img src=x>", "line\nbreak"):     # nothing from a PR survives into a comment
+            self.assertTrue(set(am.clean(evil)) <= set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-?"))
 
 class Library(unittest.TestCase):
     def test_every_tool_is_documented_and_has_a_charge(self):

@@ -1,7 +1,9 @@
 name: automerge
 # Merges routine record pull requests (task measurements and brute-force shards) after a full replay with MAIN's
-# code; everything else is labelled `needs-person`. Off unless the repository variable AUTOMERGE is "on":
-#   gh variable set AUTOMERGE --body on      (off: gh variable delete AUTOMERGE)
+# code; everything else is labelled `needs-person`. The repository variable AUTOMERGE picks the mode:
+#   label  verify and label `verified-routine` with a one-line merge command; a person merges   (start here)
+#   on     verify and merge
+#   unset  off                     gh variable set AUTOMERGE --body label   /   gh variable delete AUTOMERGE
 # Safety: pull_request_target runs this file from main with a write token, so nothing from a pull request is ever
 # run here: tools/automerge.py (main's copy) reads the pull request's files with `git show`, as data. Each run
 # sweeps every open pull request, so a run dropped by the concurrency queue loses nothing; the schedule catches up.
@@ -20,18 +22,18 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sweep:
-    if: vars.AUTOMERGE == 'on'
+    if: vars.AUTOMERGE == 'on' || vars.AUTOMERGE == 'label'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned: this job holds a write token
         with: { ref: main, fetch-depth: 0 }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5, pinned
         with: { python-version: "3.12" }
       - name: Sweep open pull requests (main's code; pull request files read as data)
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", MODE: "${{ vars.AUTOMERGE == 'on' && 'merge' || 'label' }}" }
         run: |
           git config user.name "olp-automerge"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bin/olp fetch
-          python3 -I tools/automerge.py --merge
+          python3 -I tools/automerge.py --mode "$MODE"

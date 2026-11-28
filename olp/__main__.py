@@ -18,6 +18,7 @@ REGION is JSON: '{"segment": 9}', '{"page": 30}', '{"pages": [30, 32]}', '{"span
 import datetime, json, math, os, random, sys
 from . import corpus, records as R, score as S, bits as B, family as F, stats as ST, transforms as T, tasks as TK
 from .runes import to_latin
+from . import REPO
 
 def arg_json(s):
     if s.startswith("@"): return json.load(open(s[1:], encoding="utf-8"))
@@ -43,7 +44,7 @@ def open_pr_text():
     pull request text is written by strangers). None if gh is unavailable."""
     import subprocess
     try:
-        out = subprocess.run(["gh", "pr", "list", "--state", "open", "--limit", "300", "--json", "title,headRefName"],
+        out = subprocess.run(["gh", "pr", "list", "--repo", REPO, "--state", "open", "--limit", "300", "--json", "title,headRefName"],
                              capture_output=True, text=True, timeout=60)
         if out.returncode: return None
         return " ".join(f"{p['title']} {p['headRefName']}" for p in json.loads(out.stdout))
@@ -149,7 +150,7 @@ def main(argv):
         if not todo: return 0
         j, lo, hi = todo[0] if first else random.choice(todo)
         rid = f"{t['id']}-{j:05d}"
-        print(f"shard {j}: members {lo}..{hi - 1}. First check nobody has it open:  gh pr list --search {rid}")
+        print(f"shard {j}: members {lo}..{hi - 1}. First check nobody has it open:  gh pr list --repo {REPO} --search {rid}")
         print(f"  bin/olp search --task {t['id']} --range {lo} {hi} --out records/searches/{rid}.json")
         return 0
     if cmd == "next":

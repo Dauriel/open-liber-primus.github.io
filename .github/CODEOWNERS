@@ -1,0 +1,5 @@
+# Everything needs a maintainer's review, except new records: with the main-branch ruleset (.github/ruleset-main.json)
+# requiring code-owner review, record-only pull requests can be merged after CI (by a person, or by automerge).
+# Add trusted maintainers here (or an org team such as @open-liber-primus/maintainers).
+*           @Dauriel
+/records/

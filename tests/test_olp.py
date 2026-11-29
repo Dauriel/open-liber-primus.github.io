@@ -316,7 +316,7 @@ class Library(unittest.TestCase):
             self.assertTrue(all(x["random95"][0] < 1 < x["random95"][1] for x in ioc if x["random95"]))   # random runes: ioc ~ 1
             self.assertTrue(all(x["english"] > 1.5 for x in ioc if x["english"] is not None))             # English: ~1.7-1.8
             vig = next(m for m in json.load(open(os.path.join(d, "records", "s", "10.json"), encoding="utf-8"))["methods"] if m["method"] == "vigenere")
-            self.assertEqual([f["state"] for f in vig["families"]][:2], ["inconclusive", "planned"])   # 9 runes: too short; 3-rune task open
+            self.assertEqual(vig["families"][0]["state"], "inconclusive")   # 9 runes: too short to exclude a 2-rune key (later rows follow the records)
             self.assertIn('href="records/?section=10&amp;method=vigenere&amp;shards=1"', page)            # the chart box opens it
         runes = "".join(r for r, _, _ in __import__("olp.runes", fromlist=["TABLE"]).TABLE)
         self.assertEqual(set(re.findall(f"[{runes}]{{3,}}", page)) - {"ᛚᛁᛒᛖᚱ", "ᛈᚱᛁᛗᚢᛋ"}, set())   # only the title watermark

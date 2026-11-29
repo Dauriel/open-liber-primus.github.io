@@ -750,7 +750,7 @@ def tasks_section(st):
          "<li>Brute-force tasks are cut into chunks of about 25 s: open one, copy its command, and you have taken a chunk.</li>"
          "<li>Not into ciphers? Analysis tasks are statistics, and <a href=#ideas>Ideas</a> takes any observation, no code needed.</li></ul>",
          "<div class='toolbar tasktools'><input id=t-q type=search placeholder='Search tasks…' aria-label='Search tasks'>"
-         f"<select id=t-state aria-label=Status><option value=''>any status</option>{opt([(k, f'{v.split(':')[0]} ({count[k]})') for k, v in STATES.items()])}</select>"
+         f"<select id=t-state aria-label=Status><option value=''>any status</option>{opt([(k, v.split(':')[0] + f' ({count[k]})') for k, v in STATES.items()])}</select>"
          f"<select id=t-field aria-label=Field><option value=''>any field</option>{opt([(f, f) for f in fields])}</select>"
          f"<select id=t-group aria-label='Group by'>{opt([('', 'no grouping'), ('state', 'group by status'), ('field', 'group by field'), ('region', 'group by section')])}</select>"
          "<span id=t-count class='muted small'></span></div>",

@@ -99,5 +99,23 @@ def depth_ioc(r, pos, c, p):
         if m > 1: best = max(best, ioc([(r[i] - o[i + d]) % N for i in range(m)], None, c, {}))
     return round(best, 6)
 
+def adjacent_mi(r, pos, c, p):
+    """Mutual information, in bits, of the pairs (r[i], r[i + lag]) (params {"lag": k, default 1, "offdiag": true by
+    default: pairs of equal runes are dropped, so a doublet rule cannot count}). Under any fixed substitution
+    (monoalphabetic, homophonic, a keyword alphabet: each cipher rune stands for one plaintext letter) the value is at
+    least the plaintext's own, because the plaintext is a function of the ciphertext (about 0.8 bits for English runes
+    at lag 1). Independent runes give only the small-sample bias, about 28^2 / (2 n ln 2) bits (0.09 at 13,000
+    runes, 1.1 at 500), so compare with a null: --null K high."""
+    lag, off = int(p.get("lag", 1)), p.get("offdiag", True)
+    if lag < 1: raise ValueError("adjacent_mi: lag must be at least 1")
+    J = [0] * (N * N); A = [0] * N; B = [0] * N; n = 0
+    for i in range(len(r) - lag):
+        x, y = r[i], r[i + lag]
+        if off and x == y: continue
+        J[x * N + y] += 1; A[x] += 1; B[y] += 1; n += 1
+    if n == 0: return 0.0
+    mi = sum(v * math.log2(v * n / (A[k // N] * B[k % N])) for k, v in enumerate(J) if v) / n
+    return round(mi, 6)
+
 STATS = {f.__name__: f for f in (ioc, doublets, lag_coincidences, frequencies, word_lengths, prime_sum, unigram_distance,
-                                 periodic_ioc, repeated_ngrams, repeat_spacings, depth_ioc)}
+                                 periodic_ioc, repeated_ngrams, repeat_spacings, depth_ioc, adjacent_mi)}

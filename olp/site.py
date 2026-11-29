@@ -30,6 +30,16 @@ RESOURCES = [   # links checked 2026-11-28; the community's own places come firs
         ("cicada-solvers on GitHub", "https://github.com/cicada-solvers", "Tools and data from the solver community."),
         ("rtkd/iddqd", "https://github.com/rtkd/iddqd", "The transcription this site pins, with translations of the solved pages."),
     ]),
+    ("Prior work (credit; not checked here unless it says so)", [
+        ("relikd/LiberPrayground", "https://github.com/relikd/LiberPrayground",
+         "A solving playground (2022): a transcription checked rune by rune, an interrupt search, an OEIS sequence sweep."),
+        ("Taiiwo/cicada", "https://github.com/Taiiwo/cicada", "A Python library for working with the Liber Primus."),
+        ("Leo-Y-Zhang/LiberPrimusAnalysis", "https://github.com/Leo-Y-Zhang/LiberPrimusAnalysis",
+         "Statistics of the unsolved pages and a ledger of dead ends, each with a positive control (2026). Its chain-cipher "
+         "attempts are re-run here as records (chain-streams, chain-shift)."),
+        ("murphyaidanbusiness-ux/liberprimus", "https://github.com/murphyaidanbusiness-ux/liberprimus",
+         "Claude's attempts at solving the Liber Primus (2026): fourteen attack lanes, all null by its own report."),
+    ]),
     ("Watch", [
         ("The Why Files: Solving Cicada 3301", "https://www.youtube.com/watch?v=3ZfKfkuYwyM",
          "Shout-out to The Why Files: the best introduction to the whole story, puzzles and Liber Primus included (2023)."),

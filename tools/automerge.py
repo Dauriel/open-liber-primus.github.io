@@ -84,7 +84,8 @@ def record_reasons(rec, stem, author, seen, by_id):
     if t is None: return reasons + [f"`{stem}`: names no task on main (free-form records are welcome; a person merges them)"]
     if not matches(t, rec): return reasons + [f"`{stem}`: does not match task `{t['id']}` (region, family/statistic, or shard grid)"]
     res = R.check(rec, replay=True)
-    if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {re.sub(r"[^A-Za-z0-9 .,:;=_/+-]", "?", str(res.get('reason', '')))[:200]}".strip()]
+    why = re.sub(r"[^A-Za-z0-9 .,:;=_/+-]", "?", str(res.get('reason', '')))[:200]
+    if res["status"] != "verified": return reasons + [f"`{stem}`: {res['status'].upper()} {why}".strip()]
     if rec.get("kind") == "search" and rec.get("outcome") == "lead": reasons.append(f"`{stem}` is a LEAD: a person should look at it")
     if rec.get("kind") == "search" and rec.get("structure_outcome") == "lead": reasons.append(f"`{stem}` is a STRUCTURE LEAD (letter frequencies far from random, any language): a person should look at it")
     return reasons

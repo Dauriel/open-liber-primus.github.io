@@ -88,10 +88,24 @@ def op_reverse(runes, positions, step):
     """Read the region backwards."""
     return runes[::-1]
 
+def op_progressive(runes, positions, step):
+    """A repeating key that moves on by `step` each time it comes round: the j-th key rune used is
+    key[j mod L] + step * floor(j / L) (mod 29), L the key length; obeys `literal` like vigenere (a copied rune uses no
+    key rune). step 0 is vigenere. Not periodic with period L (it repeats only after 29 L runes when step is not 0),
+    so a flat periodic IoC does not rule it out: the "canon per tonos" reading of issue #318."""
+    key = [int(v) % N for v in step["key"]]; s = int(step["step"]) % N
+    if not key: raise ValueError("progressive: empty key")
+    L = len(key)
+    def g():
+        j = 0
+        while True:
+            yield (key[j % L] + s * (j // L)) % N; j += 1
+    return _keyed(runes, positions, g, step)
+
 OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse,
-       "difference": op_difference}
+       "difference": op_difference, "progressive": op_progressive}
 PARAMS = {"atbash": set(), "shift": {"k", "mode"}, "vigenere": {"key", "mode", "literal"},
-          "stream": {"name", "skip", "mode", "literal"}, "reverse": set(), "difference": {"mode"}}
+          "stream": {"name", "skip", "mode", "literal"}, "reverse": set(), "difference": {"mode"}, "progressive": {"key", "step", "mode", "literal"}}
 
 def apply(steps, runes, positions):
     for s in steps:

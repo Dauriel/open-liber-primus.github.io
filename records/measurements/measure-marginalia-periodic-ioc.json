@@ -1,0 +1,35 @@
+{
+ "id": "measure-marginalia-periodic-ioc",
+ "kind": "measurement",
+ "region": {
+  "pages": [
+   54,
+   69
+  ]
+ },
+ "statistic": "periodic_ioc",
+ "params": {
+  "periods": [
+   4,
+   5,
+   9,
+   13,
+   26,
+   39
+  ]
+ },
+ "value": {
+  "4": 1.004159,
+  "5": 1.00059,
+  "9": 0.993656,
+  "13": 1.00331,
+  "26": 1.009605,
+  "39": 1.005356
+ },
+ "task": "measure-marginalia-periodic-ioc",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30",
+ "notes": "Pages 54-69 (3,556 runes), the community's image pages 39-55. Flat at every period: a key repeating every 13 runes (or every 4, 5, 9, 26 or 39) would leave each column monoalphabetic, about 1.8. Against 200 shuffles of the region (not part of the record, since periodic_ioc has no record null): 4: z 1.63, 5: 0.54, 9: -0.69, 13: 0.80, 26: 1.21, 39: 0.57, all within noise. So the plant-marginalia reading does not act as a 13-periodic (or 4-5-4) key on these pages; a cumulative (disk-moving) reading whose steps do not sum to 0 mod 29 is not periodic at 13 and is not excluded here. Proposal #297."
+}

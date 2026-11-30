@@ -1,0 +1,18 @@
+{
+ "id": "measure-parable-prime-sum-3",
+ "kind": "measurement",
+ "region": {
+  "span": [
+   15905,
+   15933
+  ]
+ },
+ "statistic": "prime_sum",
+ "params": {},
+ "value": 1229,
+ "task": "measure-parable-prime-sum-3",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

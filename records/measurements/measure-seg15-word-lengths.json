@@ -1,0 +1,30 @@
+{
+ "id": "measure-seg15-word-lengths",
+ "kind": "measurement",
+ "region": {
+  "segment": 15
+ },
+ "statistic": "word_lengths",
+ "params": {},
+ "value": {
+  "1": 15,
+  "2": 112,
+  "3": 184,
+  "4": 137,
+  "5": 82,
+  "6": 61,
+  "7": 50,
+  "8": 48,
+  "9": 18,
+  "10": 13,
+  "11": 9,
+  "12": 3,
+  "13": 2,
+  "14": 1
+ },
+ "task": "measure-seg15-word-lengths",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

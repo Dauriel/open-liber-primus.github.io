@@ -1,0 +1,21 @@
+{
+ "id": "measure-page36-ioc",
+ "kind": "measurement",
+ "region": {
+  "page": 36
+ },
+ "statistic": "ioc",
+ "params": {},
+ "value": 0.995879,
+ "null": {
+  "shuffles": 999,
+  "tail": "high",
+  "p_value": 0.523,
+  "model": "uniform"
+ },
+ "task": "measure-page36-ioc",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

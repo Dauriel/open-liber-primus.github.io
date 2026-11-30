@@ -1,0 +1,61 @@
+{
+ "id": "search-page28-streams-reset",
+ "kind": "search",
+ "region": {
+  "page": 28
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "stream",
+    "name": {
+     "var": "s"
+    },
+    "skip": {
+     "var": "skip"
+    },
+    "mode": {
+     "var": "m"
+    }
+   }
+  ],
+  "vars": {
+   "s": {
+    "values": [
+     "primes",
+     "totient_primes",
+     "fibonacci",
+     "naturals"
+    ]
+   },
+   "skip": {
+    "range": [
+     0,
+     999
+    ]
+   },
+   "m": {
+    "values": [
+     "sub",
+     "add"
+    ]
+   }
+  }
+ },
+ "size": 8000,
+ "best": {
+  "index": 585,
+  "score": -6.102024
+ },
+ "outcome": "dead_end",
+ "best_structure": {
+  "index": 4752,
+  "G": 61.903678
+ },
+ "structure_outcome": "dead_end",
+ "task": "search-page28-streams-reset",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

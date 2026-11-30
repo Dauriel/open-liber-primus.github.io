@@ -1,0 +1,22 @@
+{
+ "id": "measure-seg06-adjacent-mi",
+ "kind": "measurement",
+ "region": {
+  "segment": 6
+ },
+ "statistic": "adjacent_mi",
+ "params": {
+  "lag": 1
+ },
+ "value": 2.305703,
+ "null": {
+  "shuffles": 999,
+  "tail": "high",
+  "p_value": 0.003
+ },
+ "task": "measure-seg06-adjacent-mi",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

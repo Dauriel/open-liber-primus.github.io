@@ -1,0 +1,25 @@
+{
+ "id": "measure-unsolved-adjacent-mi-lag4",
+ "kind": "measurement",
+ "region": {
+  "segments": [
+   7,
+   15
+  ]
+ },
+ "statistic": "adjacent_mi",
+ "params": {
+  "lag": 4
+ },
+ "value": 0.097694,
+ "null": {
+  "shuffles": 999,
+  "tail": "high",
+  "p_value": 0.126
+ },
+ "task": "measure-unsolved-adjacent-mi-lag4",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}

@@ -1,0 +1,23 @@
+{
+ "id": "measure-seg00-adjacent-mi",
+ "kind": "measurement",
+ "region": {
+  "segment": 0
+ },
+ "statistic": "adjacent_mi",
+ "params": {
+  "lag": 1
+ },
+ "value": 1.641937,
+ "null": {
+  "shuffles": 999,
+  "tail": "high",
+  "p_value": 0.038
+ },
+ "task": "measure-seg00-adjacent-mi",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30",
+ "notes": "Calibration on a solved fixed-substitution section (atbash). Above the shuffles but only at p = 0.038: segment 0 has 184 runes, and adjacent_mi's small-sample bias (about 28^2/(2n ln 2), 3 bits here) swamps it. The other substitution controls (segments 2, 3, 4 and 6, all longer) are at p <= 0.003. Proposal #322."
+}

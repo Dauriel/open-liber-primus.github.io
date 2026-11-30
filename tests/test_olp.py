@@ -178,6 +178,53 @@ class AdjacentMI(unittest.TestCase):   # issue #322: mutual information of neigh
         self.assertLess(mi(u, None, C, {}), 0.12)                                # independent: bias only
         with self.assertRaises(ValueError): mi([0, 1], None, C, {"lag": 0})
 
+class Recurrence(unittest.TestCase):   # issue #324: linear-recurrence key streams
+    def test_known_answers_fibonacci_and_periods(self):
+        z = [0] * 6
+        self.assertEqual(T.apply([{"op": "recurrence", "a": 1, "b": 1, "s0": 0, "s1": 1, "mode": "add"}], z, z), [0, 1, 1, 2, 3, 5])
+        self.assertEqual(T.apply([{"op": "recurrence", "a": 2, "b": 3, "s0": 1, "s1": 1, "mode": "add"}], z, z), [1, 1, 5, 13, 12, 5])
+        a, b = C.span({"segment": 9}); r = C.runes[a:b]; pos = list(range(a, b))
+        self.assertEqual(T.apply([{"op": "recurrence", "a": 1, "b": 1, "s0": 0, "s1": 1}], r, pos),
+                         T.apply([{"op": "stream", "name": "fibonacci"}], r, pos))     # same as the named stream
+        k = T.apply([{"op": "recurrence", "a": 1, "b": 1, "s0": 7, "s1": 20, "mode": "add"}], [0] * 60, [0] * 60)
+        self.assertEqual(k[:46], k[14:])                                                # Pisano period of 29 is 14
+        enc = T.apply([{"op": "recurrence", "a": 5, "b": 11, "s0": 3, "s1": 8, "mode": "add"}], r, pos)
+        self.assertEqual(T.apply([{"op": "recurrence", "a": 5, "b": 11, "s0": 3, "s1": 8}], enc, pos), r)
+        from olp.bits import recipe_bits, L29
+        self.assertAlmostEqual(recipe_bits([{"op": "recurrence", "a": 1, "b": 1, "s0": 0, "s1": 1}], 100),
+                               __import__("math").log2(len(T.OPS)) + 4 * L29 + 1)
+
+class Progressive(unittest.TestCase):   # issue #318: a repeating key that moves on each time round
+    def test_known_answers_and_round_trip(self):
+        z = [0] * 7
+        self.assertEqual(T.apply([{"op": "progressive", "key": [1, 2, 3], "step": 5, "mode": "add"}], z, z), [1, 2, 3, 6, 7, 8, 11])
+        self.assertEqual(T.apply([{"op": "progressive", "key": [28], "step": 1, "mode": "add"}], z[:3], z[:3]), [28, 0, 1])
+        a, b = C.span({"segment": 1}); r = C.runes[a:b]; pos = list(range(a, b))
+        lit = {"runes": ["ᚠ"]}; key = from_latin("DIUINITY")
+        self.assertEqual(T.apply([{"op": "progressive", "key": key, "step": 0, "literal": lit}], r, pos),
+                         T.apply([{"op": "vigenere", "key": key, "literal": lit}], r, pos))    # step 0 is vigenere
+        enc = T.apply([{"op": "progressive", "key": key, "step": 7, "mode": "add"}], r, pos)
+        self.assertEqual(T.apply([{"op": "progressive", "key": key, "step": 7}], enc, pos), r)
+        from olp.bits import recipe_bits, L29, _int
+        self.assertAlmostEqual(recipe_bits([{"op": "progressive", "key": key, "step": 3}], 100),
+                               __import__("math").log2(len(T.OPS)) + _int(8) + 9 * L29 + 1)
+
+class Autokey(unittest.TestCase):   # issue #305: plaintext autokey, index or Gematria-prime feedback
+    def test_known_answers_and_round_trips(self):
+        from olp.runes import PRIMES
+        self.assertEqual(T.apply([{"op": "autokey", "primer": [2]}], [5, 9, 1, 4], [0] * 4), [3, 6, 24, 9])
+        self.assertEqual(T.apply([{"op": "autokey", "primer": [2], "map": "prime"}], [5, 9, 1, 4], [0] * 4), [3, 2, 25, 19])
+        a, b = C.span({"segment": 4}); p = C.runes[a:b]; pos = list(range(a, b))       # plain section 4
+        for m, L in (("index", 1), ("prime", 3)):
+            primer = [7, 1, 20][:L]; c = []
+            for i, x in enumerate(p):
+                k = primer[i] if i < L else (p[i - L] if m == "index" else PRIMES[p[i - L]] % 29)
+                c.append((x + k) % 29)                                                 # encipher, by hand
+            out = T.apply([{"op": "autokey", "primer": primer, "map": m}], c, pos)
+            self.assertEqual(R.output_hash(out), rec("records/solutions/seg04-plain.json")["output_sha256"])
+        with self.assertRaises(ValueError): T.apply([{"op": "autokey", "primer": []}], [1], [0])
+        with self.assertRaises(ValueError): T.apply([{"op": "autokey", "primer": [1], "map": "x"}], [1], [0])
+
 class Reports(unittest.TestCase):   # experiments the library cannot replay: checked for form, shown, never counted
     REP = {"id": "report-test", "kind": "report", "region": {"segments": [7, 15]}, "author": "someone",
            "method": "era PRNG streams as keys", "claim": "dead_end", "result": "best run at chance",

@@ -88,10 +88,50 @@ def op_reverse(runes, positions, step):
     """Read the region backwards."""
     return runes[::-1]
 
+def op_recurrence(runes, positions, step):
+    """A key stream from the linear recurrence k_0 = s0, k_1 = s1, k_(n+1) = a*k_n + b*k_(n-1) (mod 29); obeys
+    `literal` like vigenere. a = b = 1, s0 = 0, s1 = 1 is the `fibonacci` stream. With b = 0 it is first order and
+    repeats within 29 terms; any such stream repeats within 29^2 - 1 = 840 terms, too long for periodic IoC to see."""
+    a, b, s0, s1 = (int(step[x]) % N for x in ("a", "b", "s0", "s1"))
+    def g():
+        x, y = s0, s1
+        while True:
+            yield x; x, y = y, (a * y + b * x) % N
+    return _keyed(runes, positions, g, step)
+
+def op_progressive(runes, positions, step):
+    """A repeating key that moves on by `step` each time it comes round: the j-th key rune used is
+    key[j mod L] + step * floor(j / L) (mod 29), L the key length; obeys `literal` like vigenere (a copied rune uses no
+    key rune). step 0 is vigenere. Not periodic with period L (it repeats only after 29 L runes when step is not 0),
+    so a flat periodic IoC does not rule it out: the "canon per tonos" reading of issue #318."""
+    key = [int(v) % N for v in step["key"]]; s = int(step["step"]) % N
+    if not key: raise ValueError("progressive: empty key")
+    L = len(key)
+    def g():
+        j = 0
+        while True:
+            yield (key[j % L] + s * (j // L)) % N; j += 1
+    return _keyed(runes, positions, g, step)
+
+def op_autokey(runes, positions, step):
+    """Undo a plaintext autokey: the first L runes are keyed by the primer (L its length), every later rune by the
+    plaintext L places back, p_i = c_i - f(p_(i-L)) (mode sub, the default) or c_i + f(p_(i-L)) (mode add), mod 29.
+    f is the rune index (map "index", the default) or its Gematria prime mod 29 (map "prime"). The ciphertext
+    autokey is `difference`; this is the other kind, where the key comes from the plaintext."""
+    primer = [int(v) % N for v in step["primer"]]; L = len(primer)
+    if not L: raise ValueError("autokey: empty primer")
+    m = step.get("map", "index")
+    if m not in ("index", "prime"): raise ValueError("autokey: map must be index or prime")
+    sign = -1 if step.get("mode", "sub") == "sub" else 1; out = []
+    for i, x in enumerate(runes):
+        k = primer[i] if i < L else (out[i - L] if m == "index" else PRIMES[out[i - L]] % N)
+        out.append((x + sign * k) % N)
+    return out
+
 OPS = {"atbash": op_atbash, "shift": op_shift, "vigenere": op_vigenere, "stream": op_stream, "reverse": op_reverse,
-       "difference": op_difference}
+       "difference": op_difference, "recurrence": op_recurrence, "progressive": op_progressive, "autokey": op_autokey}
 PARAMS = {"atbash": set(), "shift": {"k", "mode"}, "vigenere": {"key", "mode", "literal"},
-          "stream": {"name", "skip", "mode", "literal"}, "reverse": set(), "difference": {"mode"}}
+          "stream": {"name", "skip", "mode", "literal"}, "reverse": set(), "difference": {"mode"}, "recurrence": {"a", "b", "s0", "s1", "mode", "literal"}, "progressive": {"key", "step", "mode", "literal"}, "autokey": {"primer", "map", "mode"}}
 
 def apply(steps, runes, positions):
     for s in steps:

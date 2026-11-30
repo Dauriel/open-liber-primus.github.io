@@ -1,0 +1,29 @@
+{
+ "id": "measure-marginalia-lags",
+ "kind": "measurement",
+ "region": {
+  "pages": [
+   54,
+   69
+  ]
+ },
+ "statistic": "lag_coincidences",
+ "params": {
+  "lags": [
+   13,
+   26,
+   39
+  ]
+ },
+ "value": {
+  "13": 134,
+  "26": 130,
+  "39": 111
+ },
+ "task": "measure-marginalia-lags",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30",
+ "notes": "Pages 54-69, 3,556 runes. Chance (1/29 of the pairs) is 122.2, 121.7 and 121.3 at lags 13, 26 and 39; observed 134, 130 and 111 (about +1.1, +0.8 and -1.0 sigma, binomial). A key repeating every 13 runes would give about 219, 218 and 217 (the solved plaintext's self-coincidence rate, 0.0617). Agrees with measure-marginalia-periodic-ioc: no 13-periodic key on these pages. Proposal #297."
+}

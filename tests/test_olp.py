@@ -166,6 +166,18 @@ class Difference(unittest.TestCase):   # issue #27: known answers, and an autoke
         out = T.apply([{"op": "difference"}], c, list(range(a, b)))
         self.assertEqual(R.output_hash(out), rec("records/solutions/seg04-plain.json")["output_sha256"])
 
+class AdjacentMI(unittest.TestCase):   # issue #322: mutual information of neighbouring runes
+    def test_known_answers_and_the_english_bound(self):
+        from olp.stats import adjacent_mi as mi
+        self.assertEqual(mi([0, 1] * 50 + [0], None, C, {}), 1.0)                 # each rune fixes the next: 1 bit
+        self.assertEqual(mi([0, 1, 2] * 30 + [0], None, C, {}), round(__import__("math").log2(3), 6))
+        self.assertEqual(mi([0, 1] * 50, None, C, {"lag": 2}), 0.0)               # only equal pairs, all dropped
+        self.assertAlmostEqual(mi([0, 1] * 50, None, C, {"lag": 2, "offdiag": False}), 1.0, places=3)
+        self.assertGreater(mi(P.control_text(), None, C, {}), 0.6)               # English runes: about 0.8 bits
+        rng = random.Random(3301); u = [rng.randrange(29) for _ in range(13000)]
+        self.assertLess(mi(u, None, C, {}), 0.12)                                # independent: bias only
+        with self.assertRaises(ValueError): mi([0, 1], None, C, {"lag": 0})
+
 class Reports(unittest.TestCase):   # experiments the library cannot replay: checked for form, shown, never counted
     REP = {"id": "report-test", "kind": "report", "region": {"segments": [7, 15]}, "author": "someone",
            "method": "era PRNG streams as keys", "claim": "dead_end", "result": "best run at chance",

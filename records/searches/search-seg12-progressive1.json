@@ -1,0 +1,49 @@
+{
+ "id": "search-seg12-progressive1",
+ "kind": "search",
+ "region": {
+  "segment": 12
+ },
+ "family": {
+  "steps": [
+   {
+    "op": "progressive",
+    "key": {
+     "var": "key"
+    },
+    "step": {
+     "var": "step"
+    }
+   }
+  ],
+  "vars": {
+   "key": {
+    "tuples": {
+     "length": 1
+    }
+   },
+   "step": {
+    "range": [
+     1,
+     28
+    ]
+   }
+  }
+ },
+ "size": 812,
+ "best": {
+  "index": 694,
+  "score": -6.277272
+ },
+ "outcome": "dead_end",
+ "best_structure": {
+  "index": 22,
+  "G": 49.008616
+ },
+ "structure_outcome": "dead_end",
+ "task": "search-seg12-progressive1",
+ "author": "Dauriel",
+ "agent": "claude-code",
+ "model": "claude-opus-5-5",
+ "date": "2026-11-30"
+}
